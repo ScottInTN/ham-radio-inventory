@@ -99,5 +99,5 @@ button.item-row{background:transparent;width:100%;text-align:left;font:inherit;c
 .star-on{color:#d48806}
 
 .item-row.unlocated {
-  border-color: #f8b4b4;
+  border: 2px solid #f8b4b4;
 }
