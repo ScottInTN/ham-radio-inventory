@@ -6,9 +6,9 @@ import ItemEditor from "./ItemEditor";
 import Rooms from "./Rooms";
 import { supabase } from "../lib/supabase";
 import {
-  Archive, Boxes, Camera, ChevronDown, ChevronRight, 
+  Archive, Boxes, Camera, ChevronDown, ChevronRight,
   Grid2X2, LayoutDashboard, MapPin, Plus, RadioTower, Search,
-  Settings, SlidersHorizontal, Wrench, X
+  Settings, SlidersHorizontal, Wrench, X,
 } from "lucide-react";
 
 const categories = [
@@ -30,10 +30,15 @@ const navigation = [
 ];
 
 const toItem = (row) => ({ ...row, category: row.categories?.name || "Other", notes: row.description });
-const columns = "*, categories(name), item_photos(storage_path, is_primary), item_locations(storage_location_id, storage_locations(name))";
+const columns =
+  "*, categories(name), item_photos(storage_path, is_primary), item_locations(storage_location_id, storage_locations(name))";
 
 export default function Home() {
-  return <AuthGate><Inventory /></AuthGate>;
+  return (
+    <AuthGate>
+      <Inventory />
+    </AuthGate>
+  );
 }
 
 function Inventory() {
@@ -50,12 +55,14 @@ function Inventory() {
   const [thumbs, setThumbs] = useState({});
   const [focus, setFocus] = useState(null);
   const [roomCount, setRoomCount] = useState(0);
+  const [containers, setContainers] = useState([]);
 
   async function loadItems() {
     const { data, error } = await supabase.from("items").select(columns).order("created_at", { ascending: false });
     if (error) return setError(`Could not load equipment: ${error.message}`);
     setItems(data.map(toItem));
     supabase.from("rooms").select("id", { count: "exact", head: true }).then(({ count }) => setRoomCount(count || 0));
+    supabase.from("containers").select("*, storage_locations(name)").order("created_at").then(({ data }) => setContainers(data || []));
     const paths = data.flatMap((row) => row.item_photos.filter((p) => p.is_primary).map((p) => p.storage_path));
     if (!paths.length) return setThumbs({});
     const links = await supabase.storage.from("inventory-photos").createSignedUrls(paths, 3600);
@@ -69,10 +76,12 @@ function Inventory() {
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return items.filter((item) =>
-      !q || [item.name, item.category, item.manufacturer, item.model]
-        .some((value) => (value || "").toLowerCase().includes(q))
-    );
+    return items.filter((item) => {
+      if (!q) return true;
+      const locs = (item.item_locations || []).map((l) => l.storage_locations?.name || "").join(" ");
+      return [item.name, item.category, item.manufacturer, item.model, item.serial_number, item.notes, locs]
+        .some((value) => (value || "").toLowerCase().includes(q));
+    });
   }, [items, search]);
 
   async function addItem(event) {
@@ -81,13 +90,19 @@ function Inventory() {
     setSaving(true);
     setError("");
     const category = await supabase.from("categories").select("id").eq("name", form.category).maybeSingle();
-    const result = category.error ? category : await supabase.from("items").insert({
-      name: form.name.trim(),
-      category_id: category.data?.id ?? null,
-      manufacturer: form.manufacturer.trim(),
-      model: form.model.trim(),
-      description: form.notes.trim(),
-    }).select(columns).single();
+    const result = category.error
+      ? category
+      : await supabase
+          .from("items")
+          .insert({
+            name: form.name.trim(),
+            category_id: category.data?.id ?? null,
+            manufacturer: form.manufacturer.trim(),
+            model: form.model.trim(),
+            description: form.notes.trim(),
+          })
+          .select(columns)
+          .single();
     setSaving(false);
     if (result.error) return setError(`Could not save: ${result.error.message}`);
     setItems((current) => [toItem(result.data), ...current]);
@@ -96,6 +111,25 @@ function Inventory() {
     setActiveNav("Equipment");
     setEditing(toItem(result.data));
   }
+
+  async function addContainer() {
+    const name = window.prompt("Container / bin name (e.g. Black Tote #3)")?.trim();
+    if (!name) return;
+    const { error } = await supabase.from("containers").insert({ name });
+    if (error) return setError(`Could not create container: ${error.message}`);
+    loadItems();
+  }
+
+  async function deleteContainer(id) {
+    if (!window.confirm("Delete this container?")) return;
+    await supabase.from("containers").delete().eq("id", id);
+    loadItems();
+  }
+
+  const locate = (locationId) => {
+    setFocus(locationId);
+    setActiveNav("Storage Explorer");
+  };
 
   const totalByCategory = (category) => items.filter((item) => item.category === category).length;
 
@@ -109,34 +143,51 @@ function Inventory() {
         <div className="nav-label">WORKSPACE</div>
         <nav>
           {navigation.map(({ label, icon: Icon }) => (
-            <button key={label} className={`nav-item ${activeNav === label ? "active" : ""}`} onClick={() => setActiveNav(label)}>
-              <Icon size={18} /><span>{label}</span>{label === "Equipment" && <span className="nav-count">{items.length}</span>}
+            <button
+              key={label}
+              className={`nav-item ${activeNav === label ? "active" : ""}`}
+              onClick={() => setActiveNav(label)}
+            >
+              <Icon size={18} />
+              <span>{label}</span>
+              {label === "Equipment" && <span className="nav-count">{items.length}</span>}
             </button>
           ))}
         </nav>
         <div className="nav-label category-label">CATEGORIES</div>
         <div className="category-nav">
           {categories.map(({ name, icon: Icon, color }) => (
-            <button key={name} className="category-link" onClick={() => { setActiveNav("Equipment"); setSearch(name); }}>
-              <span className={`category-dot ${color}`}><Icon size={14} /></span><span>{name}</span>
+            <button
+              key={name}
+              className="category-link"
+              onClick={() => { setActiveNav("Equipment"); setSearch(name); }}
+            >
+              <span className={`category-dot ${color}`}><Icon size={14} /></span>
+              <span>{name}</span>
               <span className="category-count">{totalByCategory(name)}</span>
             </button>
           ))}
         </div>
         <div className="sidebar-bottom">
-          <button className="nav-item" onClick={() => setActiveNav("Settings")}><Settings size={18}/><span>Settings</span></button>
+          <button
+            className={`nav-item ${activeNav === "Settings" ? "active" : ""}`}
+            onClick={() => setActiveNav("Settings")}
+          >
+            <Settings size={18} /><span>Settings</span>
+          </button>
           <div className="profile">
-            <div className="avatar">D</div><div><strong>Dad&apos;s Collection</strong><span>Personal inventory</span></div>
-            <ChevronDown size={15} className="muted-icon"/>
+            <div className="avatar">D</div>
+            <div><strong>Dad&apos;s Collection</strong><span>Personal inventory</span></div>
+            <ChevronDown size={15} className="muted-icon" />
           </div>
         </div>
       </aside>
 
       <section className="main-area">
         <header className="topbar">
-          <div className="breadcrumb">Workspace <ChevronRight size={14}/> <strong>{activeNav}</strong></div>
+          <div className="breadcrumb">Workspace <ChevronRight size={14} /> <strong>{activeNav}</strong></div>
           <div className="top-actions">
-            <span className="sync-status"><span className="status-dot"/> Signed in</span>
+            <span className="sync-status"><span className="status-dot" /> Signed in</span>
             <button className="text-button" onClick={() => supabase.auth.signOut()}>Sign out</button>
             <div className="avatar small">D</div>
           </div>
@@ -150,87 +201,231 @@ function Inventory() {
               <p className="subheading">
                 {activeNav === "Dashboard"
                   ? "Keep track of your equipment and always know where to find it."
-                  : "Your collection workspace is ready to organize."}
+                  : activeNav === "Storage Explorer"
+                  ? "Swipe through room photos and tap or draw areas to locate gear."
+                  : activeNav === "Containers"
+                  ? "Track totes, bins, and storage boxes across your spaces."
+                  : activeNav === "Settings"
+                  ? "Account and workspace overview."
+                  : "Browse, search, and locate items in your collection."}
               </p>
             </div>
-            <button className="primary-button" onClick={() => setShowAdd(true)}><Plus size={18}/> Add equipment</button>
+            <button className="primary-button" onClick={() => setShowAdd(true)}>
+              <Plus size={18} /> Add equipment
+            </button>
           </div>
 
           {error && !showAdd && <p className="form-error" role="alert">{error}</p>}
 
           {activeNav === "Storage Explorer" ? (
             <Rooms key={focus || "all"} items={items} focus={focus} onOpenItem={setEditing} onChange={loadItems} />
-          ) : (<>
-          <div className="search-panel">
-            <Search size={20}/>
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search equipment, model, manufacturer, or category..." />
-            {search && <button className="clear-search" onClick={() => setSearch("")}><X size={17}/></button>}
-            <span className="search-shortcut">SEARCH</span>
-          </div>
-
-          <div className="stats-grid">
-            <div className="stat-card"><div className="stat-icon blue-bg"><RadioTower size={20}/></div><div><span>Total equipment</span><strong>{items.length}</strong><small>Items cataloged</small></div></div>
-            <div className="stat-card"><div className="stat-icon green-bg"><MapPin size={20}/></div><div><span>Storage spaces</span><strong>{roomCount}</strong><small>Rooms and areas</small></div></div>
-            <div className="stat-card"><div className="stat-icon orange-bg"><Camera size={20}/></div><div><span>Photos</span><strong>{photoCount}</strong><small>Equipment and storage</small></div></div>
-            <div className="stat-card"><div className="stat-icon violet-bg"><Archive size={20}/></div><div><span>Unlocated items</span><strong>{items.filter((i) => !i.item_locations?.length).length}</strong><small>Need a storage location</small></div></div>
-          </div>
-
-          <div className="section-heading">
-            <div><h2>Browse categories</h2><p>Explore equipment by type.</p></div>
-            <button className="text-button" onClick={() => { setActiveNav("Equipment"); setSearch(""); }}>View all equipment <ChevronRight size={16}/></button>
-          </div>
-          <div className="category-grid">
-            {categories.map(({ name, icon: Icon, color }) => (
-              <button className="category-card" key={name} onClick={() => { setActiveNav("Equipment"); setSearch(name); }}>
-                <span className={`category-tile-icon ${color}`}><Icon size={21}/></span>
-                <span className="category-card-name">{name}</span>
-                <span className="category-card-count">{totalByCategory(name)} items</span>
-                <ChevronRight size={16} className="card-chevron"/>
-              </button>
-            ))}
-          </div>
-
-          <div className="section-heading recent-heading">
-            <div><h2>{search ? "Search results" : "Recently added"}</h2><p>{search ? `${filteredItems.length} matching items` : "Your latest catalog additions."}</p></div>
-            <button className="filter-button"><SlidersHorizontal size={16}/> Filters</button>
-          </div>
-
-          {filteredItems.length === 0 ? (
-            <div className="empty-state">
-              <div className="empty-illustration"><RadioTower size={31}/></div>
-              <h3>{search ? "No matching equipment" : "Your collection starts here"}</h3>
-              <p>{search ? "Try another search, or add a new item." : "Add your first radio, accessory, or piece of equipment to begin building the catalog."}</p>
-              <button className="secondary-button" onClick={() => setShowAdd(true)}><Plus size={17}/> Add your first item</button>
+          ) : activeNav === "Containers" ? (
+            <div className="panel-card">
+              <div className="section-heading" style={{ marginTop: 0 }}>
+                <div><h2>Storage containers</h2><p>{containers.length} total bins or totes</p></div>
+                <button className="secondary-button" onClick={addContainer}><Plus size={16} /> New container</button>
+              </div>
+              {containers.length === 0 ? (
+                <p className="subheading">No containers added yet.</p>
+              ) : (
+                <div className="item-list">
+                  {containers.map((c) => (
+                    <div key={c.id} className="item-row">
+                      <div className="item-placeholder"><Boxes size={20} /></div>
+                      <div className="item-main">
+                        <strong>{c.name}</strong>
+                        <span>{c.storage_locations?.name || "Unassigned location"}</span>
+                      </div>
+                      <button className="text-button danger-text" onClick={() => deleteContainer(c.id)}>Delete</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : activeNav === "Settings" ? (
+            <div className="panel-card">
+              <h2>Workspace details</h2>
+              <p className="subheading">Connected to Supabase Auth, Postgres, and private photo storage.</p>
+              <div className="stats-grid" style={{ marginTop: 18 }}>
+                <div className="stat-card"><div className="stat-icon blue-bg"><RadioTower size={20} /></div><div><span>Items</span><strong>{items.length}</strong></div></div>
+                <div className="stat-card"><div className="stat-icon green-bg"><MapPin size={20} /></div><div><span>Rooms</span><strong>{roomCount}</strong></div></div>
+                <div className="stat-card"><div className="stat-icon orange-bg"><Camera size={20} /></div><div><span>Photos</span><strong>{photoCount}</strong></div></div>
+                <div className="stat-card"><div className="stat-icon violet-bg"><Boxes size={20} /></div><div><span>Containers</span><strong>{containers.length}</strong></div></div>
+              </div>
+              <div style={{ marginTop: 22 }}>
+                <button className="secondary-button" onClick={() => supabase.auth.signOut()}>Sign out</button>
+              </div>
             </div>
           ) : (
-            <div className="item-list">
-              {filteredItems.map((item) => (
-                <button type="button" className="item-row" key={item.id} onClick={() => setEditing(item)}>
-                  <div className="item-placeholder">{thumbFor(item) ? <img src={thumbFor(item)} alt="" /> : <RadioTower size={22}/>}</div>
-                  <div className="item-main"><strong>{item.name}</strong><span>{item.manufacturer} {item.model}</span></div>
-                  <span className="item-category">{item.category}</span>
-                  <span className="item-location"><MapPin size={14}/> {item.item_locations?.map((l) => l.storage_locations?.name).join(", ") || "Location not assigned"}</span>
-                </button>
-              ))}
-            </div>
+            <>
+              <div className="search-panel">
+                <Search size={20} />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search equipment, model, serial, notes, or location..."
+                />
+                {search && <button className="clear-search" onClick={() => setSearch("")}><X size={17} /></button>}
+                <span className="search-shortcut">SEARCH</span>
+              </div>
+
+              {activeNav === "Dashboard" && (
+                <>
+                  <div className="stats-grid">
+                    <div className="stat-card"><div className="stat-icon blue-bg"><RadioTower size={20} /></div><div><span>Total equipment</span><strong>{items.length}</strong><small>Items cataloged</small></div></div>
+                    <div className="stat-card"><div className="stat-icon green-bg"><MapPin size={20} /></div><div><span>Storage spaces</span><strong>{roomCount}</strong><small>Rooms and areas</small></div></div>
+                    <div className="stat-card"><div className="stat-icon orange-bg"><Camera size={20} /></div><div><span>Photos</span><strong>{photoCount}</strong><small>Equipment and storage</small></div></div>
+                    <div className="stat-card"><div className="stat-icon violet-bg"><Archive size={20} /></div><div><span>Unlocated items</span><strong>{items.filter((i) => !i.item_locations?.length).length}</strong><small>Need a storage location</small></div></div>
+                  </div>
+
+                  <div className="section-heading">
+                    <div><h2>Browse categories</h2><p>Explore equipment by type.</p></div>
+                    <button className="text-button" onClick={() => { setActiveNav("Equipment"); setSearch(""); }}>
+                      View all equipment <ChevronRight size={16} />
+                    </button>
+                  </div>
+                  <div className="category-grid">
+                    {categories.map(({ name, icon: Icon, color }) => (
+                      <button
+                        className="category-card"
+                        key={name}
+                        onClick={() => { setActiveNav("Equipment"); setSearch(name); }}
+                      >
+                        <span className={`category-tile-icon ${color}`}><Icon size={21} /></span>
+                        <span className="category-card-name">{name}</span>
+                        <span className="category-card-count">{totalByCategory(name)} items</span>
+                        <ChevronRight size={16} className="card-chevron" />
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              <div className="section-heading recent-heading">
+                <div>
+                  <h2>{search ? "Search results" : activeNav === "Equipment" ? "All equipment" : "Recently added"}</h2>
+                  <p>{search ? `${filteredItems.length} matching items` : "Click an item to edit, or tap Locate to highlight it."}</p>
+                </div>
+              </div>
+
+              {filteredItems.length === 0 ? (
+                <div className="empty-state">
+                  <div className="empty-illustration"><RadioTower size={31} /></div>
+                  <h3>{search ? "No matching equipment" : "Your collection starts here"}</h3>
+                  <p>
+                    {search
+                      ? "Try another search, or add a new item."
+                      : "Add your first radio, accessory, or piece of equipment to begin building the catalog."}
+                  </p>
+                  <button className="secondary-button" onClick={() => setShowAdd(true)}>
+                    <Plus size={17} /> Add your first item
+                  </button>
+                </div>
+              ) : (
+                <div className="item-list">
+                  {filteredItems.map((item) => {
+                    const firstLoc = item.item_locations?.[0]?.storage_location_id;
+                    return (
+                      <div className="item-row" key={item.id}>
+                        <button type="button" className="item-row-main" onClick={() => setEditing(item)}>
+                          <div className="item-placeholder">
+                            {thumbFor(item) ? <img src={thumbFor(item)} alt="" /> : <RadioTower size={22} />}
+                          </div>
+                          <div className="item-main">
+                            <strong>{item.name}</strong>
+                            <span>{item.manufacturer} {item.model}</span>
+                          </div>
+                          <span className="item-category">{item.category}</span>
+                          <span className="item-location">
+                            <MapPin size={14} />{" "}
+                            {item.item_locations?.map((l) => l.storage_locations?.name).filter(Boolean).join(", ") ||
+                              "Location not assigned"}
+                          </span>
+                        </button>
+                        {firstLoc && (
+                          <button type="button" className="locate-button" onClick={() => locate(firstLoc)}>
+                            <MapPin size={14} /> Locate
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
-          </>)}
           <footer>Ham Radio Inventory <span>·</span> Built to keep your collection connected.</footer>
         </div>
       </section>
 
-      {editing && <ItemEditor key={editing.id} item={editing} categories={categories} onClose={() => setEditing(null)} onSaved={loadItems} onShow={(id) => { setFocus(id); setEditing(null); setActiveNav("Storage Explorer"); }} />}
+      {editing && (
+        <ItemEditor
+          key={editing.id}
+          item={editing}
+          categories={categories}
+          onClose={() => setEditing(null)}
+          onSaved={loadItems}
+          onShow={locate}
+        />
+      )}
 
       {showAdd && (
         <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowAdd(false); }}>
           <form className="modal" onSubmit={addItem}>
-            <div className="modal-header"><div><p className="eyebrow">NEW RECORD</p><h2>Add equipment</h2></div><button type="button" className="icon-button" onClick={() => setShowAdd(false)}><X size={20}/></button></div>
-            <label>Item name <span>*</span><input required autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Yaesu FT-991A"/></label>
-            <label>Category<select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{categories.map((category) => <option key={category.name}>{category.name}</option>)}</select></label>
-            <div className="form-two"><label>Manufacturer<input value={form.manufacturer} onChange={(e) => setForm({ ...form, manufacturer: e.target.value })} placeholder="Optional"/></label><label>Model<input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder="Optional"/></label></div>
-            <label>Notes<textarea rows="3" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Condition, specifications, or other details..."/></label>
+            <div className="modal-header">
+              <div><p className="eyebrow">NEW RECORD</p><h2>Add equipment</h2></div>
+              <button type="button" className="icon-button" onClick={() => setShowAdd(false)}><X size={20} /></button>
+            </div>
+            <label>
+              Item name <span>*</span>
+              <input
+                required
+                autoFocus
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="e.g. Yaesu FT-991A"
+              />
+            </label>
+            <label>
+              Category
+              <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+                {categories.map((category) => <option key={category.name}>{category.name}</option>)}
+              </select>
+            </label>
+            <div className="form-two">
+              <label>
+                Manufacturer
+                <input
+                  value={form.manufacturer}
+                  onChange={(e) => setForm({ ...form, manufacturer: e.target.value })}
+                  placeholder="Optional"
+                />
+              </label>
+              <label>
+                Model
+                <input
+                  value={form.model}
+                  onChange={(e) => setForm({ ...form, model: e.target.value })}
+                  placeholder="Optional"
+                />
+              </label>
+            </div>
+            <label>
+              Notes
+              <textarea
+                rows="3"
+                value={form.notes}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                placeholder="Condition, specifications, or other details..."
+              />
+            </label>
             {error && <p className="form-error" role="alert">{error}</p>}
-            <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setShowAdd(false)}>Cancel</button><button type="submit" className="primary-button" disabled={saving}><Plus size={17}/> {saving ? "Saving…" : "Add equipment"}</button></div>
+            <div className="modal-actions">
+              <button type="button" className="secondary-button" onClick={() => setShowAdd(false)}>Cancel</button>
+              <button type="submit" className="primary-button" disabled={saving}>
+                <Plus size={17} /> {saving ? "Saving…" : "Add equipment"}
+              </button>
+            </div>
           </form>
         </div>
       )}
