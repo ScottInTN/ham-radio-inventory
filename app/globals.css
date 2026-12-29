@@ -45,3 +45,22 @@ button.item-row{background:transparent;width:100%;text-align:left;font:inherit;c
 .area-row{display:flex;justify-content:space-between;align-items:center}
 .editor .area-row label{display:flex;align-items:center;gap:8px;margin:6px 0}
 .editor .area-row input{width:22px;height:22px;margin:0}
+
+.item-row-main{display:flex;align-items:center;gap:14px;flex:1;background:transparent;border:0;text-align:left;padding:0;color:inherit;min-width:0}
+.locate-button{display:inline-flex;align-items:center;gap:5px;border:1px solid #d7e3fb;background:#edf3ff;color:#245dc8;border-radius:8px;padding:7px 10px;font-size:12px;font-weight:600;flex-shrink:0}
+.locate-button:hover{background:#dce8ff}
+.panel-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px;margin-top:24px;box-shadow:var(--shadow)}
+.room-toolbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+.room-actions{display:flex;gap:12px}
+.gallery-nav{display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px}
+.photo-controls{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:6px}
+.photo-controls>div{display:flex;align-items:center;gap:6px}
+.badge-main{font-size:12px;font-weight:700;color:#245dc8;background:#edf3ff;padding:2px 8px;border-radius:999px}
+.caption-input{width:100%;margin-top:6px;border:1px solid #dfe5ec;border-radius:8px;padding:8px 10px;font-size:13px;background:#fff}
+.spec-row{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-bottom:8px;align-items:center}
+.spec-row input{margin-top:0}
+.split-actions{justify-content:space-between;align-items:center}
+.split-actions>div{display:flex;gap:9px}
+.danger-button{border:0;border-radius:9px;display:inline-flex;align-items:center;gap:6px;padding:11px 14px;font-weight:600;font-size:12px;background:#feecec;color:#b42318}
+.danger-text{color:#b42318}
+.area-panel{margin-top:16px}
