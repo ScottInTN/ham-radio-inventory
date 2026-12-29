@@ -98,6 +98,19 @@ button.item-row{background:transparent;width:100%;text-align:left;font:inherit;c
 .pack-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
 .star-on{color:#d48806}
 
+
+.item-list {
+  display: grid;
+  gap: 8px;
+  overflow: visible;
+  background: transparent;
+  border: none;
+}
+
+.item-row {
+  border-radius: 10px;
+}
+
 .item-row.unlocated {
   border: 2px solid #f8b4b4;
 }
