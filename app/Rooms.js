@@ -143,20 +143,19 @@ export default function Rooms({ items, focus, onOpenItem, onOpenContainer, onCha
     const drawn = box;
     setBox(null);
     if (!drawn || drawn.width < 0.03 || drawn.height < 0.03) return;
-    const label = window.prompt("Name this shelf or area (e.g. Shelf 1, Top drawer, Workbench)")?.trim();
+    const label = window.prompt("Name this shelf or area (e.g. Top shelf, Left drawer)")?.trim();
     if (!label) return;
     setMarking(null);
     run(async () => {
-      let target = room.storage_locations.find((a) => a.name.toLowerCase() === label.toLowerCase());
-      if (!target) {
-        target = check(
-          await supabase
-            .from("storage_locations")
-            .insert({ room_id: room.id, name: label })
-            .select("id, name")
-            .single()
-        );
-      }
+      // Always create a NEW unique storage_location for each drawn box
+      // so two photos can both have a "Top Shelf" without merging.
+      const target = check(
+        await supabase
+          .from("storage_locations")
+          .insert({ room_id: room.id, name: label })
+          .select("id, name")
+          .single()
+      );
       check(
         await supabase.from("photo_hotspots").insert({
           location_photo_id: photo.id,
@@ -250,12 +249,12 @@ export default function Rooms({ items, focus, onOpenItem, onOpenContainer, onCha
                         <button
                           key={spot.id}
                           type="button"
+                          title={spot.label}
+                          aria-label={spot.label}
                           className={`hotspot ${spot.storage_location_id === areaId ? "selected" : ""}`}
                           style={place(spot)}
                           onClick={() => setAreaId(spot.storage_location_id)}
-                        >
-                          <span>{spot.label}</span>
-                        </button>
+                        />
                       ))}
                       {marking === photo.id && box && <div className="hotspot selected" style={place(box)} />}
                     </div>
@@ -286,21 +285,6 @@ export default function Rooms({ items, focus, onOpenItem, onOpenContainer, onCha
             <input type="file" accept="image/*" multiple hidden onChange={addPhotos} />
           </label>
 
-          {room.storage_locations.length > 0 && (
-            <div className="chips" style={{ marginTop: 14 }}>
-              {room.storage_locations.map((loc) => (
-                <button
-                  key={loc.id}
-                  type="button"
-                  className={loc.id === areaId ? "on" : ""}
-                  onClick={() => setAreaId(loc.id)}
-                >
-                  {loc.name}
-                </button>
-              ))}
-            </div>
-          )}
-
           {area && (
             <section className="area-panel">
               <h2>{area.name}</h2>
@@ -325,7 +309,7 @@ export default function Rooms({ items, focus, onOpenItem, onOpenContainer, onCha
               )}
 
               {here.length === 0 && !area.containers?.length && (
-                <p>Nothing here yet. Open an item and tick this area under “Stored in”.</p>
+                <p>Nothing here yet. Open an item and tap this box on the photo to assign it here.</p>
               )}
 
               {here.map((item) => {
