@@ -1,135 +1,194 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Plus, Trash2, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { MapPin, Plus, Star, Trash2, X } from "lucide-react";
+import LocationPicker from "./LocationPicker";
 import { supabase } from "../lib/supabase";
 import { BUCKET, check, uploadPhoto } from "../lib/photos";
 
-const toSpecRows = (specs) =>
-  Object.entries(specs || {})
-    .filter(([key]) => key !== "_needs")
-    .map(([key, value]) => ({ key, value: String(value ?? "") }));
-
 export default function ItemEditor({ item, categories, onClose, onSaved, onShow }) {
-  const saved = (item.item_locations || []).map((l) => l.storage_location_id).filter(Boolean);
-  const [areas, setAreas] = useState([]);
-  const [picked, setPicked] = useState(saved);
-  useEffect(() => {
-    supabase.from("storage_locations").select("id, name, rooms(name)").order("name")
-      .then(({ data }) => setAreas(data || []));
-  }, []);
-
-  const [form, setForm] = useState({
-    name: item.name,
-    category: item.category,
-    manufacturer: item.manufacturer || "",
-    model: item.model || "",
-    serial_number: item.serial_number || "",
-    condition: item.condition === "Not working" ? "Not working" : "Working",
-    quantity: item.quantity || 1,
-    notes: item.description || "",
-  });
-  const [needs, setNeeds] = useState(
-    Array.isArray(item.specifications?._needs)
-      ? item.specifications._needs.join(", ")
-      : item.specifications?._needs || ""
+  const [name, setName] = useState(item.name || "");
+  const [category, setCategory] = useState(item.category || "Ham Radios");
+  const [manufacturer, setManufacturer] = useState(item.manufacturer || "");
+  const [model, setModel] = useState(item.model || "");
+  const [serialNumber, setSerialNumber] = useState(item.serial_number || "");
+  const [quantity, setQuantity] = useState(item.quantity ?? 1);
+  const [condition, setCondition] = useState(item.condition === "Not working" ? "Not working" : "Working");
+  const [needsText, setNeedsText] = useState(
+    Array.isArray(item.specifications?._needs) ? item.specifications._needs.join(", ") : ""
   );
-  const [specs, setSpecs] = useState(() => toSpecRows(item.specifications));
+  const [notes, setNotes] = useState(item.notes || item.description || "");
+  const [specs, setSpecs] = useState(() =>
+    Object.entries(item.specifications || {})
+      .filter(([k]) => k !== "_needs")
+      .map(([k, v]) => ({ key: k, value: String(v) }))
+  );
+
+  const [locationIds, setLocationIds] = useState(() =>
+    (item.item_locations || [])
+      .map((l) => l.storage_location_id)
+      .filter(Boolean)
+  );
+  const [containerByLoc, setContainerByLoc] = useState(() => {
+    const map = {};
+    (item.item_locations || []).forEach((l) => {
+      if (l.storage_location_id && l.container_id) map[l.storage_location_id] = l.container_id;
+    });
+    return map;
+  });
+
   const [photos, setPhotos] = useState([]);
+  const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
-  const [busy, setBusy] = useState(false);
 
-  const loadPhotos = useCallback(async () => {
-    const rows = check(
-      await supabase
-        .from("item_photos")
-        .select("*")
-        .eq("item_id", item.id)
-        .order("sort_order", { ascending: true })
-        .order("created_at", { ascending: true })
-    );
-    const links = rows.length
-      ? check(await supabase.storage.from(BUCKET).createSignedUrls(rows.map((row) => row.storage_path), 3600))
-      : [];
-    setPhotos(rows.map((row, i) => ({ ...row, url: links[i]?.signedUrl })));
-  }, [item.id]);
-
-  useEffect(() => { loadPhotos().catch((e) => setStatus(e.message)); }, [loadPhotos]);
-
-  async function run(message, work) {
-    setBusy(true);
-    setStatus(message);
+  async function loadPhotos() {
     try {
-      await work();
-      setStatus("");
+      const rows = check(
+        await supabase
+          .from("item_photos")
+          .select("*")
+          .eq("item_id", item.id)
+          .order("is_primary", { ascending: false })
+          .order("sort_order", { ascending: true })
+          .order("created_at", { ascending: true })
+      );
+      const links = rows.length
+        ? check(
+            await supabase.storage
+              .from(BUCKET)
+              .createSignedUrls(rows.map((r) => r.storage_path), 3600)
+          )
+        : [];
+      setPhotos(rows.map((r, i) => ({ ...r, url: links[i]?.signedUrl })));
     } catch (e) {
-      setStatus(`Something went wrong: ${e.message}`);
+      setStatus(`Could not load photos: ${e.message}`);
     }
-    await loadPhotos().catch(() => {});
-    onSaved();
-    setBusy(false);
   }
 
-  function addPhotos(event) {
+  useEffect(() => {
+    loadPhotos();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.id]);
+
+  async function addPhotos(event) {
     const files = [...event.target.files];
     event.target.value = "";
     if (!files.length) return;
-    run("Uploading…", async () => {
-      let hasMain = photos.some((photo) => photo.is_primary);
-      let nextOrder = photos.length;
-      for (const file of files) {
-        const path = await uploadPhoto(item.id, file);
+    setStatus("Uploading photos…");
+    try {
+      const hasPrimary = photos.some((p) => p.is_primary);
+      for (let i = 0; i < files.length; i++) {
+        const path = await uploadPhoto(`items/${item.id}`, files[i]);
         check(
           await supabase.from("item_photos").insert({
             item_id: item.id,
             storage_path: path,
-            is_primary: !hasMain,
-            sort_order: nextOrder++,
+            is_primary: !hasPrimary && i === 0,
+            sort_order: photos.length + i,
           })
         );
-        hasMain = true;
       }
-    });
+      setStatus("");
+      await loadPhotos();
+      onSaved();
+    } catch (e) {
+      setStatus(`Upload failed: ${e.message}`);
+    }
   }
 
-  const makeMain = (photo) =>
-    run("Saving…", async () => {
+  async function setPrimary(photo) {
+    try {
       check(await supabase.from("item_photos").update({ is_primary: false }).eq("item_id", item.id));
       check(await supabase.from("item_photos").update({ is_primary: true }).eq("id", photo.id));
-    });
+      await loadPhotos();
+      onSaved();
+    } catch (e) {
+      setStatus(e.message);
+    }
+  }
 
-  const saveCaption = (photo, caption) =>
-    run("Saving caption…", async () => {
+  async function saveCaption(photo, caption) {
+    try {
       check(await supabase.from("item_photos").update({ caption }).eq("id", photo.id));
-    });
+      await loadPhotos();
+    } catch (e) {
+      setStatus(e.message);
+    }
+  }
 
-  const movePhoto = (index, direction) =>
-    run("Reordering…", async () => {
-      const target = index + direction;
-      if (target < 0 || target >= photos.length) return;
-      const reordered = [...photos];
-      [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
-      for (let i = 0; i < reordered.length; i++) {
-        check(await supabase.from("item_photos").update({ sort_order: i }).eq("id", reordered[i].id));
-      }
-    });
-
-  function removePhoto(photo) {
+  async function removePhoto(photo) {
     if (!window.confirm("Remove this photo?")) return;
-    run("Removing…", async () => {
+    try {
       check(await supabase.storage.from(BUCKET).remove([photo.storage_path]));
       check(await supabase.from("item_photos").delete().eq("id", photo.id));
-      const next = photos.find((other) => other.id !== photo.id);
-      if (photo.is_primary && next) {
-        check(await supabase.from("item_photos").update({ is_primary: true }).eq("id", next.id));
+      await loadPhotos();
+      onSaved();
+    } catch (e) {
+      setStatus(e.message);
+    }
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    if (!name.trim() || saving) return;
+    setSaving(true);
+    setStatus("");
+
+    try {
+      const cat = check(
+        await supabase.from("categories").select("id").eq("name", category).maybeSingle()
+      );
+
+      const nextSpecs = {};
+      specs.forEach(({ key, value }) => {
+        const k = key.trim();
+        if (k && k !== "_needs") nextSpecs[k] = value.trim();
+      });
+      const needsList = needsText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (needsList.length > 0) nextSpecs._needs = needsList;
+
+      check(
+        await supabase
+          .from("items")
+          .update({
+            name: name.trim(),
+            category_id: cat?.id ?? null,
+            manufacturer: manufacturer.trim(),
+            model: model.trim(),
+            serial_number: serialNumber.trim(),
+            quantity: Number(quantity) || 1,
+            condition,
+            description: notes.trim(),
+            specifications: nextSpecs,
+          })
+          .eq("id", item.id)
+      );
+
+      // Replace item_locations with the visually selected shelf/areas
+      check(await supabase.from("item_locations").delete().eq("item_id", item.id));
+      if (locationIds.length > 0) {
+        const rows = locationIds.map((locId) => ({
+          item_id: item.id,
+          storage_location_id: locId,
+          container_id: containerByLoc[locId] || null,
+        }));
+        check(await supabase.from("item_locations").insert(rows));
       }
-    });
+
+      onSaved();
+      onClose();
+    } catch (err) {
+      setStatus(`Could not save: ${err.message}`);
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function deleteItem() {
-    if (!window.confirm(`Delete "${item.name}" and all its photos?`)) return;
-    setBusy(true);
-    setStatus("Deleting…");
+    if (!window.confirm(`Delete "${item.name}" and its photos permanently?`)) return;
     try {
       const paths = photos.map((p) => p.storage_path);
       if (paths.length) check(await supabase.storage.from(BUCKET).remove(paths));
@@ -137,239 +196,205 @@ export default function ItemEditor({ item, categories, onClose, onSaved, onShow 
       onSaved();
       onClose();
     } catch (e) {
-      setStatus(`Could not delete: ${e.message}`);
-      setBusy(false);
+      setStatus(e.message);
     }
   }
-
-  async function save(event) {
-    event.preventDefault();
-    if (!form.name.trim()) return;
-    setBusy(true);
-    try {
-      const specifications = {};
-      specs.forEach(({ key, value }) => {
-        const k = key.trim();
-        if (k && k !== "_needs") specifications[k] = value.trim();
-      });
-      const parsedNeeds = needs
-        .split(",")
-        .map((n) => n.trim())
-        .filter(Boolean);
-      if (parsedNeeds.length) specifications._needs = parsedNeeds;
-
-      const category = check(
-        await supabase.from("categories").select("id").eq("name", form.category).maybeSingle()
-      );
-      check(
-        await supabase
-          .from("items")
-          .update({
-            name: form.name.trim(),
-            category_id: category?.id ?? null,
-            manufacturer: form.manufacturer.trim(),
-            model: form.model.trim(),
-            serial_number: form.serial_number.trim(),
-            condition: form.condition,
-            quantity: Math.max(1, Number(form.quantity) || 1),
-            description: form.notes.trim(),
-            specifications,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", item.id)
-          .select("id")
-          .single()
-      );
-
-      const added = picked.filter((id) => !saved.includes(id));
-      const removed = saved.filter((id) => !picked.includes(id));
-      if (added.length) {
-        check(
-          await supabase
-            .from("item_locations")
-            .insert(added.map((id) => ({ item_id: item.id, storage_location_id: id })))
-        );
-      }
-      if (removed.length) {
-        check(
-          await supabase
-            .from("item_locations")
-            .delete()
-            .eq("item_id", item.id)
-            .in("storage_location_id", removed)
-        );
-      }
-      onSaved();
-      onClose();
-    } catch (e) {
-      setStatus(`Could not save: ${e.message}`);
-      setBusy(false);
-    }
-  }
-
-  const field = (key, label, type = "text") => (
-    <label>
-      {label}
-      <input
-        type={type}
-        value={form[key]}
-        required={key === "name"}
-        min={type === "number" ? 1 : undefined}
-        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-      />
-    </label>
-  );
 
   return (
-    <div className="modal-backdrop">
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
       <form className="modal editor" onSubmit={save}>
         <div className="modal-header">
-          <h2>Edit equipment</h2>
+          <div>
+            <p className="eyebrow">EDIT EQUIPMENT</p>
+            <h2>{item.name}</h2>
+          </div>
           <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
             <X size={20} />
           </button>
         </div>
 
-        {photos.length > 0 && (
-          <div className="gallery">
-            {photos.map((photo, i) => (
-              <figure key={photo.id}>
-                <img src={photo.url} alt={`${item.name}, photo ${i + 1}`} />
-                <figcaption className="photo-controls">
-                  <span>{i + 1} of {photos.length}</span>
-                  <div>
-                    <button type="button" disabled={busy || i === 0} aria-label="Move left" onClick={() => movePhoto(i, -1)}><ArrowLeft size={14} /></button>
-                    <button type="button" disabled={busy || i === photos.length - 1} aria-label="Move right" onClick={() => movePhoto(i, 1)}><ArrowRight size={14} /></button>
-                    {photo.is_primary ? (
-                      <span className="badge-main">Main</span>
-                    ) : (
-                      <button type="button" disabled={busy} onClick={() => makeMain(photo)}>Make main</button>
-                    )}
-                    <button type="button" disabled={busy} onClick={() => removePhoto(photo)}>Remove</button>
-                  </div>
-                </figcaption>
-                <input
-                  className="caption-input"
-                  defaultValue={photo.caption || ""}
-                  placeholder="Add caption (e.g. Front panel, serial label)…"
-                  onBlur={(e) => {
-                    if (e.target.value !== (photo.caption || "")) saveCaption(photo, e.target.value.trim());
-                  }}
-                />
-              </figure>
-            ))}
-          </div>
-        )}
-        <label className="secondary-button photo-add">
-          Add photos
-          <input type="file" accept="image/*" multiple hidden disabled={busy} onChange={addPhotos} />
+        <label>
+          Item name <span>*</span>
+          <input required value={name} onChange={(e) => setName(e.target.value)} />
         </label>
-        {status && <p role="status" className="form-error">{status}</p>}
 
-        {field("name", "Item name")}
         <div className="form-two">
           <label>
             Category
-            <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+            <select value={category} onChange={(e) => setCategory(e.target.value)}>
               {categories.map((c) => <option key={c.name}>{c.name}</option>)}
             </select>
           </label>
-          {field("quantity", "Quantity", "number")}
-        </div>
-        <div className="form-two">
-          {field("manufacturer", "Manufacturer")}
-          {field("model", "Model")}
-        </div>
-        <div className="form-two">
-          {field("serial_number", "Serial number")}
           <label>
             Status
-            <select
-              value={form.condition}
-              onChange={(e) => setForm({ ...form, condition: e.target.value })}
-            >
+            <select value={condition} onChange={(e) => setCondition(e.target.value)}>
               <option value="Working">Working</option>
               <option value="Not working">Not working</option>
             </select>
           </label>
         </div>
+
         <label>
-          Needs (comma-separated, e.g. power cord, antenna, fuse)
+          Needs (comma-separated, e.g. Battery, Antenna, Power cord)
           <input
-            value={needs}
-            onChange={(e) => setNeeds(e.target.value)}
-            placeholder="Optional — leave blank if complete"
+            value={needsText}
+            onChange={(e) => setNeedsText(e.target.value)}
+            placeholder="Leave blank if complete"
           />
         </label>
+
+        <div className="form-two">
+          <label>
+            Manufacturer
+            <input value={manufacturer} onChange={(e) => setManufacturer(e.target.value)} />
+          </label>
+          <label>
+            Model
+            <input value={model} onChange={(e) => setModel(e.target.value)} />
+          </label>
+        </div>
+
+        <div className="form-two">
+          <label>
+            Serial number
+            <input value={serialNumber} onChange={(e) => setSerialNumber(e.target.value)} />
+          </label>
+          <label>
+            Quantity
+            <input
+              type="number"
+              min="1"
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+            />
+          </label>
+        </div>
+
         <label>
           Notes
-          <textarea rows="3" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+          <textarea rows="3" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
 
-        <fieldset>
-          <legend>Specifications</legend>
-          {specs.map((row, idx) => (
-            <div key={idx} className="spec-row">
-              <input
-                placeholder="Spec (e.g. Bands)"
-                value={row.key}
-                onChange={(e) => setSpecs(specs.map((s, i) => (i === idx ? { ...s, key: e.target.value } : s)))}
-              />
-              <input
-                placeholder="Value (e.g. HF/VHF/UHF)"
-                value={row.value}
-                onChange={(e) => setSpecs(specs.map((s, i) => (i === idx ? { ...s, value: e.target.value } : s)))}
-              />
+        <fieldset style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 12, marginTop: 12 }}>
+          <legend>Stored in (tap a box on the photo)</legend>
+          <LocationPicker
+            selectedIds={locationIds}
+            onToggle={(id) =>
+              setLocationIds((prev) => {
+                if (prev.includes(id)) {
+                  setContainerByLoc((m) => {
+                    const copy = { ...m };
+                    delete copy[id];
+                    return copy;
+                  });
+                  return prev.filter((x) => x !== id);
+                }
+                return [...prev, id];
+              })
+            }
+          />
+          {locationIds.length > 0 && onShow && (
+            <div style={{ marginTop: 10 }}>
               <button
                 type="button"
-                className="icon-button"
-                aria-label="Remove spec"
-                onClick={() => setSpecs(specs.filter((_, i) => i !== idx))}
+                className="locate-button"
+                onClick={() => onShow(locationIds[0])}
               >
-                <Trash2 size={15} />
+                <MapPin size={14} /> Open in Storage Explorer
               </button>
+            </div>
+          )}
+        </fieldset>
+
+        <fieldset style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 12, marginTop: 14 }}>
+          <legend>Photos ({photos.length})</legend>
+          {photos.length > 0 && (
+            <div className="item-photo-grid" style={{ marginBottom: 10 }}>
+              {photos.map((photo) => (
+                <figure key={photo.id}>
+                  <img src={photo.url} alt={photo.caption || item.name} />
+                  <figcaption className="photo-controls">
+                    <button
+                      type="button"
+                      className={photo.is_primary ? "badge-main" : ""}
+                      onClick={() => setPrimary(photo)}
+                    >
+                      <Star size={12} fill={photo.is_primary ? "currentColor" : "none"} />{" "}
+                      {photo.is_primary ? "Main" : "Make main"}
+                    </button>
+                    <button type="button" onClick={() => removePhoto(photo)}>Remove</button>
+                  </figcaption>
+                  <input
+                    className="caption-input"
+                    defaultValue={photo.caption || ""}
+                    placeholder="Add caption…"
+                    onBlur={(e) => {
+                      if (e.target.value !== (photo.caption || "")) saveCaption(photo, e.target.value.trim());
+                    }}
+                  />
+                </figure>
+              ))}
+            </div>
+          )}
+          <label className="secondary-button photo-add" style={{ margin: 0 }}>
+            <Plus size={15} /> Add photos
+            <input type="file" accept="image/*" multiple hidden onChange={addPhotos} />
+          </label>
+        </fieldset>
+
+        <fieldset style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 12, marginTop: 14 }}>
+          <legend>Specifications</legend>
+          {specs.map((row, idx) => (
+            <div key={idx} className="form-two" style={{ marginBottom: 8, alignItems: "center" }}>
+              <input
+                placeholder="Label (e.g. Frequency)"
+                value={row.key}
+                onChange={(e) =>
+                  setSpecs((s) => s.map((r, i) => (i === idx ? { ...r, key: e.target.value } : r)))
+                }
+              />
+              <div style={{ display: "flex", gap: 6 }}>
+                <input
+                  style={{ flex: 1 }}
+                  placeholder="Value (e.g. 144/440 MHz)"
+                  value={row.value}
+                  onChange={(e) =>
+                    setSpecs((s) => s.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)))
+                  }
+                />
+                <button
+                  type="button"
+                  className="icon-button danger-text"
+                  onClick={() => setSpecs((s) => s.filter((_, i) => i !== idx))}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
             </div>
           ))}
           <button
             type="button"
             className="text-button"
-            onClick={() => setSpecs([...specs, { key: "", value: "" }])}
+            onClick={() => setSpecs((s) => [...s, { key: "", value: "" }])}
           >
-            <Plus size={14} /> Add specification
+            <Plus size={14} /> Add spec
           </button>
         </fieldset>
 
-        <fieldset>
-          <legend>Stored in</legend>
-          {areas.length === 0 && <p>Mark areas on your room photos first.</p>}
-          {areas.map((a) => (
-            <div key={a.id} className="area-row">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={picked.includes(a.id)}
-                  onChange={(e) =>
-                    setPicked(e.target.checked ? [...picked, a.id] : picked.filter((id) => id !== a.id))
-                  }
-                />{" "}
-                {a.rooms?.name}: {a.name}
-              </label>
-              {saved.includes(a.id) && (
-                <button type="button" className="text-button" onClick={() => onShow(a.id)}>
-                  Show me
-                </button>
-              )}
-            </div>
-          ))}
-        </fieldset>
+        {status && <p className="form-error" role="status">{status}</p>}
 
         <div className="modal-actions split-actions">
-          <button type="button" className="danger-button" disabled={busy} onClick={deleteItem}>
-            <Trash2 size={15} /> Delete
+          <button type="button" className="text-button danger-text" onClick={deleteItem}>
+            <Trash2 size={15} /> Delete item
           </button>
-          <div>
+          <div style={{ display: "flex", gap: 8 }}>
             <button type="button" className="secondary-button" onClick={onClose}>Cancel</button>
-            <button type="submit" className="primary-button" disabled={busy}>Save changes</button>
+            <button type="submit" className="primary-button" disabled={saving}>
+              {saving ? "Saving…" : "Save changes"}
+            </button>
           </div>
         </div>
       </form>
