@@ -64,3 +64,9 @@ button.item-row{background:transparent;width:100%;text-align:left;font:inherit;c
 .danger-button{border:0;border-radius:9px;display:inline-flex;align-items:center;gap:6px;padding:11px 14px;font-weight:600;font-size:12px;background:#feecec;color:#b42318}
 .danger-text{color:#b42318}
 .area-panel{margin-top:16px}
+
+.gallery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;align-items:start}
+.gallery-grid figure{margin:0}
+.gallery-grid .stage img{display:block;width:100%;height:auto;border-radius:10px}
+.gallery-grid figcaption{display:flex;justify-content:space-between;align-items:center;font-size:14px;padding-top:6px}
+.gallery-grid figcaption button{background:none;border:0;padding:8px;font-size:14px;text-decoration:underline;cursor:pointer}
