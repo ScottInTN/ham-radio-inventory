@@ -36,9 +36,17 @@ const navigation = [
 const toItem = (row) => ({ ...row, category: row.categories?.name || "Other", notes: row.description });
 const getNeeds = (item) =>
   Array.isArray(item.specifications?._needs) ? item.specifications._needs : [];
+const formatLocation = (loc) => {
+  const container = loc.containers?.name;
+  const shelf = loc.storage_locations?.name;
+  if (container && shelf) return `${container} (on ${shelf})`;
+  if (container) return container;
+  if (shelf) return shelf;
+  return "";
+};
 
 const columns =
-  "*, categories(name), item_photos(storage_path, is_primary), item_locations(storage_location_id, container_id, storage_locations(name))";
+  "*, categories(name), item_photos(storage_path, is_primary), item_locations(storage_location_id, container_id, storage_locations(name), containers(name))";
 
 export default function Home() {
   return (
@@ -64,6 +72,7 @@ function Inventory() {
   const [editing, setEditing] = useState(null);
   const [thumbs, setThumbs] = useState({});
   const [focus, setFocus] = useState(null);
+  const [openContainerId, setOpenContainerId] = useState(null);
   const [roomCount, setRoomCount] = useState(0);
   const [containerCount, setContainerCount] = useState(0);
 
@@ -106,7 +115,7 @@ function Inventory() {
         return false;
       }
       if (!q) return true;
-      const locs = (item.item_locations || []).map((l) => l.storage_locations?.name || "").join(" ");
+      const locs = (item.item_locations || []).map(formatLocation).join(" ");
       return [
         item.name,
         item.category,
@@ -155,6 +164,11 @@ function Inventory() {
     setActiveNav("Storage Explorer");
   };
 
+  const openContainer = (containerId) => {
+    setOpenContainerId(containerId);
+    setActiveNav("Containers");
+  };
+
   const totalByCategory = (category) => items.filter((item) => item.category === category).length;
 
   return (
@@ -170,7 +184,10 @@ function Inventory() {
             <button
               key={label}
               className={`nav-item ${activeNav === label ? "active" : ""}`}
-              onClick={() => setActiveNav(label)}
+              onClick={() => {
+                if (label === "Containers") setOpenContainerId(null);
+                setActiveNav(label);
+              }}
             >
               <Icon size={18} />
               <span>{label}</span>
@@ -245,9 +262,18 @@ function Inventory() {
           {error && !showAdd && <p className="form-error" role="alert">{error}</p>}
 
           {activeNav === "Storage Explorer" ? (
-            <Rooms key={focus || "all"} items={items} focus={focus} onOpenItem={setViewing} onChange={loadItems} />
+            <Rooms
+              key={focus || "all"}
+              items={items}
+              focus={focus}
+              onOpenItem={setViewing}
+              onOpenContainer={openContainer}
+              onChange={loadItems}
+            />
           ) : activeNav === "Containers" ? (
             <Containers
+              key={openContainerId || "list"}
+              initialContainerId={openContainerId}
               items={items}
               onOpenItem={setViewing}
               onLocate={locate}
@@ -280,7 +306,7 @@ function Inventory() {
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search equipment, model, serial, needs, notes, or location..."
+                  placeholder="Search equipment, model, serial, needs, notes, container, or location..."
                 />
                 {search && <button className="clear-search" onClick={() => setSearch("")}><X size={17} /></button>}
                 <span className="search-shortcut">SEARCH</span>
@@ -405,7 +431,7 @@ function Inventory() {
                           <span className="item-category">{item.category}</span>
                           <span className="item-location">
                             <MapPin size={14} />{" "}
-                            {item.item_locations?.map((l) => l.storage_locations?.name).filter(Boolean).join(", ") ||
+                            {item.item_locations?.map(formatLocation).filter(Boolean).join(", ") ||
                               "Location not assigned"}
                           </span>
                         </button>
