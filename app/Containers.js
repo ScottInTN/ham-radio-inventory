@@ -5,10 +5,10 @@ import { ArrowLeft, MapPin, Plus, Trash2 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { BUCKET, check, uploadPhoto } from "../lib/photos";
 
-export default function Containers({ items, onOpenItem, onLocate, onChange }) {
+export default function Containers({ items, initialContainerId, onOpenItem, onLocate, onChange }) {
   const [containers, setContainers] = useState(null);
   const [locations, setLocations] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(initialContainerId || null);
   const [marking, setMarking] = useState(null);
   const [box, setBox] = useState(null);
   const [status, setStatus] = useState("");
@@ -124,7 +124,6 @@ export default function Containers({ items, onOpenItem, onLocate, onChange }) {
   function toggleItemInContainer(item, checked) {
     run(async () => {
       if (checked) {
-        // Clear any previous shelf/container assignment so the item lives in one place
         check(
           await supabase
             .from("item_locations")
@@ -192,7 +191,6 @@ export default function Containers({ items, onOpenItem, onLocate, onChange }) {
 
   if (!containers) return <p>{status || "Loading containers…"}</p>;
 
-  // Detail view for an open container
   if (container) {
     const insideItems = items.filter((i) =>
       i.item_locations?.some((l) => l.container_id === container.id)
@@ -336,7 +334,6 @@ export default function Containers({ items, onOpenItem, onLocate, onChange }) {
     );
   }
 
-  // List view of all containers
   return (
     <div className="panel-card">
       <div className="section-heading" style={{ marginTop: 0 }}>
