@@ -5,10 +5,11 @@ import AuthGate from "./AuthGate";
 import Containers from "./Containers";
 import ItemEditor from "./ItemEditor";
 import ItemViewer from "./ItemViewer";
+import PackingLists from "./PackingLists";
 import Rooms from "./Rooms";
 import { supabase } from "../lib/supabase";
 import {
-  Archive, Boxes, Camera, ChevronDown, ChevronRight,
+  Archive, Boxes, Camera, CheckSquare, ChevronDown, ChevronRight,
   Grid2X2, LayoutDashboard, MapPin, Plus, RadioTower, Search,
   Settings, SlidersHorizontal, Wrench, X,
 } from "lucide-react";
@@ -29,6 +30,7 @@ const navigation = [
   { label: "Equipment", icon: RadioTower },
   { label: "Storage Explorer", icon: MapPin },
   { label: "Containers", icon: Boxes },
+  { label: "Packing Lists", icon: CheckSquare },
 ];
 
 const toItem = (row) => ({ ...row, category: row.categories?.name || "Other", notes: row.description });
@@ -228,6 +230,8 @@ function Inventory() {
                   ? "Swipe through room photos and tap or draw areas to locate gear."
                   : activeNav === "Containers"
                   ? "Open a container to see inside photos, label what's in it, and locate its shelf."
+                  : activeNav === "Packing Lists"
+                  ? "Build reusable checklists, highlight priority gear, and locate items to pack."
                   : activeNav === "Settings"
                   ? "Account and workspace overview."
                   : "Browse, search, filter by parts needed, and locate items."}
@@ -248,6 +252,12 @@ function Inventory() {
               onOpenItem={setViewing}
               onLocate={locate}
               onChange={loadItems}
+            />
+          ) : activeNav === "Packing Lists" ? (
+            <PackingLists
+              items={items}
+              onOpenItem={setViewing}
+              onLocate={locate}
             />
           ) : activeNav === "Settings" ? (
             <div className="panel-card">
