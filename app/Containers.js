@@ -70,14 +70,21 @@ export default function Containers({ items, onOpenItem, onLocate, onChange }) {
   }
 
   function setShelf(storage_location_id) {
-    run(async () =>
+    const nextLocation = storage_location_id || null;
+    run(async () => {
       check(
         await supabase
           .from("containers")
-          .update({ storage_location_id: storage_location_id || null })
+          .update({ storage_location_id: nextLocation })
           .eq("id", container.id)
-      )
-    );
+      );
+      check(
+        await supabase
+          .from("item_locations")
+          .update({ storage_location_id: nextLocation })
+          .eq("container_id", container.id)
+      );
+    });
   }
 
   function deleteContainer(c) {
@@ -156,7 +163,6 @@ export default function Containers({ items, onOpenItem, onLocate, onChange }) {
     if (!label) return;
     setMarking(null);
     run(async () => {
-      // Ensure the container has a storage_location_id fallback if photo_hotspots requires one
       const fallbackLoc = container.storage_location_id || locations[0]?.id;
       if (!fallbackLoc) throw new Error("Create at least one room area first before drawing labels.");
       check(
