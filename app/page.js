@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import AuthGate from "./AuthGate";
+import Containers from "./Containers";
 import ItemEditor from "./ItemEditor";
 import ItemViewer from "./ItemViewer";
 import Rooms from "./Rooms";
@@ -35,7 +36,7 @@ const getNeeds = (item) =>
   Array.isArray(item.specifications?._needs) ? item.specifications._needs : [];
 
 const columns =
-  "*, categories(name), item_photos(storage_path, is_primary), item_locations(storage_location_id, storage_locations(name))";
+  "*, categories(name), item_photos(storage_path, is_primary), item_locations(storage_location_id, container_id, storage_locations(name))";
 
 export default function Home() {
   return (
@@ -62,14 +63,14 @@ function Inventory() {
   const [thumbs, setThumbs] = useState({});
   const [focus, setFocus] = useState(null);
   const [roomCount, setRoomCount] = useState(0);
-  const [containers, setContainers] = useState([]);
+  const [containerCount, setContainerCount] = useState(0);
 
   async function loadItems() {
     const { data, error } = await supabase.from("items").select(columns).order("created_at", { ascending: false });
     if (error) return setError(`Could not load equipment: ${error.message}`);
     setItems(data.map(toItem));
     supabase.from("rooms").select("id", { count: "exact", head: true }).then(({ count }) => setRoomCount(count || 0));
-    supabase.from("containers").select("*, storage_locations(name)").order("created_at").then(({ data }) => setContainers(data || []));
+    supabase.from("containers").select("id", { count: "exact", head: true }).then(({ count }) => setContainerCount(count || 0));
     const paths = data.flatMap((row) => row.item_photos.filter((p) => p.is_primary).map((p) => p.storage_path));
     if (!paths.length) return setThumbs({});
     const links = await supabase.storage.from("inventory-photos").createSignedUrls(paths, 3600);
@@ -147,20 +148,6 @@ function Inventory() {
     setEditing(toItem(result.data));
   }
 
-  async function addContainer() {
-    const name = window.prompt("Container / bin name (e.g. Black Tote #3)")?.trim();
-    if (!name) return;
-    const { error } = await supabase.from("containers").insert({ name });
-    if (error) return setError(`Could not create container: ${error.message}`);
-    loadItems();
-  }
-
-  async function deleteContainer(id) {
-    if (!window.confirm("Delete this container?")) return;
-    await supabase.from("containers").delete().eq("id", id);
-    loadItems();
-  }
-
   const locate = (locationId) => {
     setFocus(locationId);
     setActiveNav("Storage Explorer");
@@ -186,6 +173,7 @@ function Inventory() {
               <Icon size={18} />
               <span>{label}</span>
               {label === "Equipment" && <span className="nav-count">{items.length}</span>}
+              {label === "Containers" && <span className="nav-count">{containerCount}</span>}
             </button>
           ))}
         </nav>
@@ -239,7 +227,7 @@ function Inventory() {
                   : activeNav === "Storage Explorer"
                   ? "Swipe through room photos and tap or draw areas to locate gear."
                   : activeNav === "Containers"
-                  ? "Track totes, bins, and storage boxes across your spaces."
+                  ? "Open a container to see inside photos, label what's in it, and locate its shelf."
                   : activeNav === "Settings"
                   ? "Account and workspace overview."
                   : "Browse, search, filter by parts needed, and locate items."}
@@ -255,28 +243,12 @@ function Inventory() {
           {activeNav === "Storage Explorer" ? (
             <Rooms key={focus || "all"} items={items} focus={focus} onOpenItem={setViewing} onChange={loadItems} />
           ) : activeNav === "Containers" ? (
-            <div className="panel-card">
-              <div className="section-heading" style={{ marginTop: 0 }}>
-                <div><h2>Storage containers</h2><p>{containers.length} total bins or totes</p></div>
-                <button className="secondary-button" onClick={addContainer}><Plus size={16} /> New container</button>
-              </div>
-              {containers.length === 0 ? (
-                <p className="subheading">No containers added yet.</p>
-              ) : (
-                <div className="item-list">
-                  {containers.map((c) => (
-                    <div key={c.id} className="item-row">
-                      <div className="item-placeholder"><Boxes size={20} /></div>
-                      <div className="item-main">
-                        <strong>{c.name}</strong>
-                        <span>{c.storage_locations?.name || "Unassigned location"}</span>
-                      </div>
-                      <button className="text-button danger-text" onClick={() => deleteContainer(c.id)}>Delete</button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            <Containers
+              items={items}
+              onOpenItem={setViewing}
+              onLocate={locate}
+              onChange={loadItems}
+            />
           ) : activeNav === "Settings" ? (
             <div className="panel-card">
               <h2>Workspace details</h2>
@@ -285,7 +257,7 @@ function Inventory() {
                 <div className="stat-card"><div className="stat-icon blue-bg"><RadioTower size={20} /></div><div><span>Items</span><strong>{items.length}</strong></div></div>
                 <div className="stat-card"><div className="stat-icon green-bg"><MapPin size={20} /></div><div><span>Rooms</span><strong>{roomCount}</strong></div></div>
                 <div className="stat-card"><div className="stat-icon orange-bg"><Camera size={20} /></div><div><span>Photos</span><strong>{photoCount}</strong></div></div>
-                <div className="stat-card"><div className="stat-icon violet-bg"><Boxes size={20} /></div><div><span>Containers</span><strong>{containers.length}</strong></div></div>
+                <div className="stat-card"><div className="stat-icon violet-bg"><Boxes size={20} /></div><div><span>Containers</span><strong>{containerCount}</strong></div></div>
               </div>
               <div style={{ marginTop: 22 }}>
                 <button className="secondary-button" onClick={() => supabase.auth.signOut()}>Sign out</button>
