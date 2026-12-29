@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Boxes, ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { Boxes, ChevronLeft, ChevronRight, Grid2X2, Plus, Trash2 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { BUCKET, check, uploadPhoto } from "../lib/photos";
 
@@ -11,6 +11,7 @@ export default function Rooms({ items, focus, onOpenItem, onOpenContainer, onCha
   const [areaId, setAreaId] = useState(focus || null);
   const [marking, setMarking] = useState(null);
   const [box, setBox] = useState(null);
+  const [viewMode, setViewMode] = useState("swipe");
   const [status, setStatus] = useState("");
   const start = useRef(null);
   const galleryRef = useRef(null);
@@ -221,16 +222,31 @@ export default function Rooms({ items, focus, onOpenItem, onOpenContainer, onCha
             <>
               {room.location_photos.length > 1 && (
                 <div className="gallery-nav">
-                  <button type="button" className="secondary-button" onClick={() => scrollGallery(-1)}>
-                    <ChevronLeft size={16} /> Prev
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => setViewMode(viewMode === "gallery" ? "swipe" : "gallery")}
+                  >
+                    <Grid2X2 size={15} />{" "}
+                    {viewMode === "gallery" ? "Swipe view" : `Gallery (${room.location_photos.length})`}
                   </button>
-                  <button type="button" className="secondary-button" onClick={() => scrollGallery(1)}>
-                    Next <ChevronRight size={16} />
-                  </button>
+                  {viewMode === "swipe" && (
+                    <>
+                      <button type="button" className="secondary-button" onClick={() => scrollGallery(-1)}>
+                        <ChevronLeft size={16} /> Prev
+                      </button>
+                      <button type="button" className="secondary-button" onClick={() => scrollGallery(1)}>
+                        Next <ChevronRight size={16} />
+                      </button>
+                    </>
+                  )}
                 </div>
               )}
 
-              <div className="gallery" ref={galleryRef}>
+              <div
+                className={viewMode === "gallery" ? "gallery-grid" : "gallery"}
+                ref={galleryRef}
+              >
                 {room.location_photos.map((photo, i) => (
                   <figure key={photo.id}>
                     <div
