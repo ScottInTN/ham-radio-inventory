@@ -1,0 +1,183 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  Archive, Boxes, Camera, ChevronDown, ChevronRight, CircleHelp,
+  Grid2X2, LayoutDashboard, MapPin, Plus, RadioTower, Search,
+  Settings, SlidersHorizontal, Wrench, X
+} from "lucide-react";
+
+const categories = [
+  { name: "Ham Radios", icon: RadioTower, color: "blue", count: 0 },
+  { name: "CB Radios", icon: RadioTower, color: "violet", count: 0 },
+  { name: "Accessories", icon: Wrench, color: "orange", count: 0 },
+  { name: "3D Printing", icon: Boxes, color: "green", count: 0 },
+  { name: "Electronics", icon: Grid2X2, color: "teal", count: 0 },
+  { name: "Test Equipment", icon: SlidersHorizontal, color: "amber", count: 0 },
+  { name: "Tools", icon: Wrench, color: "rose", count: 0 },
+  { name: "Other", icon: Archive, color: "gray", count: 0 },
+];
+
+const navigation = [
+  { label: "Dashboard", icon: LayoutDashboard },
+  { label: "Equipment", icon: RadioTower },
+  { label: "Storage Explorer", icon: MapPin },
+  { label: "Containers", icon: Boxes },
+];
+
+export default function Home() {
+  const [activeNav, setActiveNav] = useState("Dashboard");
+  const [search, setSearch] = useState("");
+  const [showAdd, setShowAdd] = useState(false);
+  const [items, setItems] = useState([]);
+  const [form, setForm] = useState({ name: "", category: "Ham Radios", manufacturer: "", model: "", notes: "" });
+
+  const filteredItems = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((item) =>
+      !q || [item.name, item.category, item.manufacturer, item.model]
+        .some((value) => (value || "").toLowerCase().includes(q))
+    );
+  }, [items, search]);
+
+  function addItem(event) {
+    event.preventDefault();
+    if (!form.name.trim()) return;
+    setItems((current) => [{ ...form, id: crypto.randomUUID(), createdAt: new Date().toISOString() }, ...current]);
+    setForm({ name: "", category: "Ham Radios", manufacturer: "", model: "", notes: "" });
+    setShowAdd(false);
+    setActiveNav("Equipment");
+  }
+
+  const totalByCategory = (category) => items.filter((item) => item.category === category).length;
+
+  return (
+    <main className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark"><RadioTower size={23} /></div>
+          <div><strong>Radio Inventory</strong><span>Collection manager</span></div>
+        </div>
+        <div className="nav-label">WORKSPACE</div>
+        <nav>
+          {navigation.map(({ label, icon: Icon }) => (
+            <button key={label} className={`nav-item ${activeNav === label ? "active" : ""}`} onClick={() => setActiveNav(label)}>
+              <Icon size={18} /><span>{label}</span>{label === "Equipment" && <span className="nav-count">{items.length}</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="nav-label category-label">CATEGORIES</div>
+        <div className="category-nav">
+          {categories.map(({ name, icon: Icon, color }) => (
+            <button key={name} className="category-link" onClick={() => { setActiveNav("Equipment"); setSearch(name); }}>
+              <span className={`category-dot ${color}`}><Icon size={14} /></span><span>{name}</span>
+              <span className="category-count">{totalByCategory(name)}</span>
+            </button>
+          ))}
+        </div>
+        <div className="sidebar-bottom">
+          <button className="nav-item" onClick={() => setActiveNav("Settings")}><Settings size={18}/><span>Settings</span></button>
+          <div className="profile">
+            <div className="avatar">D</div><div><strong>Dad&apos;s Collection</strong><span>Personal inventory</span></div>
+            <ChevronDown size={15} className="muted-icon"/>
+          </div>
+        </div>
+      </aside>
+
+      <section className="main-area">
+        <header className="topbar">
+          <div className="breadcrumb">Workspace <ChevronRight size={14}/> <strong>{activeNav}</strong></div>
+          <div className="top-actions">
+            <span className="sync-status"><span className="status-dot"/> Local preview</span>
+            <button className="icon-button" aria-label="Help"><CircleHelp size={19}/></button>
+            <div className="avatar small">D</div>
+          </div>
+        </header>
+
+        <div className="page-content">
+          <div className="welcome-row">
+            <div>
+              <p className="eyebrow">YOUR COLLECTION</p>
+              <h1>{activeNav === "Dashboard" ? "Good to see you." : activeNav}</h1>
+              <p className="subheading">
+                {activeNav === "Dashboard"
+                  ? "Keep track of your equipment and always know where to find it."
+                  : "Your collection workspace is ready to organize."}
+              </p>
+            </div>
+            <button className="primary-button" onClick={() => setShowAdd(true)}><Plus size={18}/> Add equipment</button>
+          </div>
+
+          <div className="search-panel">
+            <Search size={20}/>
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search equipment, model, manufacturer, or category..." />
+            {search && <button className="clear-search" onClick={() => setSearch("")}><X size={17}/></button>}
+            <span className="search-shortcut">SEARCH</span>
+          </div>
+
+          <div className="stats-grid">
+            <div className="stat-card"><div className="stat-icon blue-bg"><RadioTower size={20}/></div><div><span>Total equipment</span><strong>{items.length}</strong><small>Items cataloged</small></div></div>
+            <div className="stat-card"><div className="stat-icon green-bg"><MapPin size={20}/></div><div><span>Storage spaces</span><strong>0</strong><small>Rooms and areas</small></div></div>
+            <div className="stat-card"><div className="stat-icon orange-bg"><Camera size={20}/></div><div><span>Photos</span><strong>0</strong><small>Equipment and storage</small></div></div>
+            <div className="stat-card"><div className="stat-icon violet-bg"><Archive size={20}/></div><div><span>Unlocated items</span><strong>{items.length}</strong><small>Need a storage location</small></div></div>
+          </div>
+
+          <div className="section-heading">
+            <div><h2>Browse categories</h2><p>Explore equipment by type.</p></div>
+            <button className="text-button" onClick={() => { setActiveNav("Equipment"); setSearch(""); }}>View all equipment <ChevronRight size={16}/></button>
+          </div>
+          <div className="category-grid">
+            {categories.map(({ name, icon: Icon, color }) => (
+              <button className="category-card" key={name} onClick={() => { setActiveNav("Equipment"); setSearch(name); }}>
+                <span className={`category-tile-icon ${color}`}><Icon size={21}/></span>
+                <span className="category-card-name">{name}</span>
+                <span className="category-card-count">{totalByCategory(name)} items</span>
+                <ChevronRight size={16} className="card-chevron"/>
+              </button>
+            ))}
+          </div>
+
+          <div className="section-heading recent-heading">
+            <div><h2>{search ? "Search results" : "Recently added"}</h2><p>{search ? `${filteredItems.length} matching items` : "Your latest catalog additions."}</p></div>
+            <button className="filter-button"><SlidersHorizontal size={16}/> Filters</button>
+          </div>
+
+          {filteredItems.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-illustration"><RadioTower size={31}/></div>
+              <h3>{search ? "No matching equipment" : "Your collection starts here"}</h3>
+              <p>{search ? "Try another search, or add a new item." : "Add your first radio, accessory, or piece of equipment to begin building the catalog."}</p>
+              <button className="secondary-button" onClick={() => setShowAdd(true)}><Plus size={17}/> Add your first item</button>
+            </div>
+          ) : (
+            <div className="item-list">
+              {filteredItems.map((item) => (
+                <div className="item-row" key={item.id}>
+                  <div className="item-placeholder"><RadioTower size={22}/></div>
+                  <div className="item-main"><strong>{item.name}</strong><span>{item.manufacturer} {item.model}</span></div>
+                  <span className="item-category">{item.category}</span>
+                  <span className="item-location"><MapPin size={14}/> Location not assigned</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <footer>Ham Radio Inventory <span>·</span> Built to keep your collection connected.</footer>
+        </div>
+      </section>
+
+      {showAdd && (
+        <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowAdd(false); }}>
+          <form className="modal" onSubmit={addItem}>
+            <div className="modal-header"><div><p className="eyebrow">NEW RECORD</p><h2>Add equipment</h2></div><button type="button" className="icon-button" onClick={() => setShowAdd(false)}><X size={20}/></button></div>
+            <label>Item name <span>*</span><input required autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Yaesu FT-991A"/></label>
+            <label>Category<select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{categories.map((category) => <option key={category.name}>{category.name}</option>)}</select></label>
+            <div className="form-two"><label>Manufacturer<input value={form.manufacturer} onChange={(e) => setForm({ ...form, manufacturer: e.target.value })} placeholder="Optional"/></label><label>Model<input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder="Optional"/></label></div>
+            <label>Notes<textarea rows="3" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Condition, specifications, or other details..."/></label>
+            <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setShowAdd(false)}>Cancel</button><button type="submit" className="primary-button"><Plus size={17}/> Add equipment</button></div>
+            <p className="modal-note">This is an initial local preview. Supabase saving and photo uploads are the next setup step.</p>
+          </form>
+        </div>
+      )}
+    </main>
+  );
+}
