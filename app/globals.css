@@ -81,3 +81,9 @@ button.item-row{background:transparent;width:100%;text-align:left;font:inherit;c
 .viewer-notes{margin:0;font-size:13px;line-height:1.5;color:#39465a;white-space:pre-wrap}
 .viewer-specs ul{margin:6px 0 0;padding-left:18px;font-size:13px;color:#39465a}
 .viewer-specs li span{font-weight:600}
+
+.viewer-status-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.status-pill{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;vertical-align:middle}
+.status-pill.working{background:#e9f7ef;color:#27794f}
+.status-pill.broken{background:#feecec;color:#b42318}
+.need-pill{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:#fff6df;color:#9a6700}
