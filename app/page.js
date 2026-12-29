@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import AuthGate from "./AuthGate";
+import { supabase } from "../lib/supabase";
 import {
-  Archive, Boxes, Camera, ChevronDown, ChevronRight, CircleHelp,
+  Archive, Boxes, Camera, ChevronDown, ChevronRight, 
   Grid2X2, LayoutDashboard, MapPin, Plus, RadioTower, Search,
   Settings, SlidersHorizontal, Wrench, X
 } from "lucide-react";
@@ -25,12 +27,30 @@ const navigation = [
   { label: "Containers", icon: Boxes },
 ];
 
+const toItem = (row) => ({ ...row, category: row.categories?.name || "Other", notes: row.description });
+const columns = "*, categories(name)";
+
 export default function Home() {
+  return <AuthGate><Inventory /></AuthGate>;
+}
+
+function Inventory() {
   const [activeNav, setActiveNav] = useState("Dashboard");
   const [search, setSearch] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [items, setItems] = useState([]);
   const [form, setForm] = useState({ name: "", category: "Ham Radios", manufacturer: "", model: "", notes: "" });
+
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    supabase.from("items").select(columns).order("created_at", { ascending: false })
+      .then(({ data, error }) => {
+        if (error) setError(`Could not load equipment: ${error.message}`);
+        else setItems(data.map(toItem));
+      });
+  }, []);
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -40,10 +60,22 @@ export default function Home() {
     );
   }, [items, search]);
 
-  function addItem(event) {
+  async function addItem(event) {
     event.preventDefault();
-    if (!form.name.trim()) return;
-    setItems((current) => [{ ...form, id: crypto.randomUUID(), createdAt: new Date().toISOString() }, ...current]);
+    if (!form.name.trim() || saving) return;
+    setSaving(true);
+    setError("");
+    const category = await supabase.from("categories").select("id").eq("name", form.category).maybeSingle();
+    const result = category.error ? category : await supabase.from("items").insert({
+      name: form.name.trim(),
+      category_id: category.data?.id ?? null,
+      manufacturer: form.manufacturer.trim(),
+      model: form.model.trim(),
+      description: form.notes.trim(),
+    }).select(columns).single();
+    setSaving(false);
+    if (result.error) return setError(`Could not save: ${result.error.message}`);
+    setItems((current) => [toItem(result.data), ...current]);
     setForm({ name: "", category: "Ham Radios", manufacturer: "", model: "", notes: "" });
     setShowAdd(false);
     setActiveNav("Equipment");
@@ -88,8 +120,8 @@ export default function Home() {
         <header className="topbar">
           <div className="breadcrumb">Workspace <ChevronRight size={14}/> <strong>{activeNav}</strong></div>
           <div className="top-actions">
-            <span className="sync-status"><span className="status-dot"/> Local preview</span>
-            <button className="icon-button" aria-label="Help"><CircleHelp size={19}/></button>
+            <span className="sync-status"><span className="status-dot"/> Signed in</span>
+            <button className="text-button" onClick={() => supabase.auth.signOut()}>Sign out</button>
             <div className="avatar small">D</div>
           </div>
         </header>
@@ -107,6 +139,8 @@ export default function Home() {
             </div>
             <button className="primary-button" onClick={() => setShowAdd(true)}><Plus size={18}/> Add equipment</button>
           </div>
+
+          {error && !showAdd && <p className="form-error" role="alert">{error}</p>}
 
           <div className="search-panel">
             <Search size={20}/>
@@ -173,8 +207,8 @@ export default function Home() {
             <label>Category<select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{categories.map((category) => <option key={category.name}>{category.name}</option>)}</select></label>
             <div className="form-two"><label>Manufacturer<input value={form.manufacturer} onChange={(e) => setForm({ ...form, manufacturer: e.target.value })} placeholder="Optional"/></label><label>Model<input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder="Optional"/></label></div>
             <label>Notes<textarea rows="3" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Condition, specifications, or other details..."/></label>
-            <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setShowAdd(false)}>Cancel</button><button type="submit" className="primary-button"><Plus size={17}/> Add equipment</button></div>
-            <p className="modal-note">This is an initial local preview. Supabase saving and photo uploads are the next setup step.</p>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setShowAdd(false)}>Cancel</button><button type="submit" className="primary-button" disabled={saving}><Plus size={17}/> {saving ? "Saving…" : "Add equipment"}</button></div>
           </form>
         </div>
       )}
