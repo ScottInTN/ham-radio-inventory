@@ -186,6 +186,10 @@ function Inventory() {
               className={`nav-item ${activeNav === label ? "active" : ""}`}
               onClick={() => {
                 if (label === "Containers") setOpenContainerId(null);
+                if (label === "Dashboard") {
+                  setStatusFilter("all");
+                  setNeedFilter("");
+                }
                 setActiveNav(label);
               }}
             >
@@ -312,36 +316,38 @@ function Inventory() {
                 <span className="search-shortcut">SEARCH</span>
               </div>
 
-              <div className="chips" style={{ margin: "12px 0" }}>
-                {[
-                  { id: "all", label: "All" },
-                  { id: "working", label: "Working" },
-                  { id: "broken", label: "Not working" },
-                  { id: "needs", label: "Needs parts" },
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    className={statusFilter === tab.id && !needFilter ? "on" : ""}
-                    onClick={() => { setStatusFilter(tab.id); setNeedFilter(""); }}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-                {allNeeds.map(([label, count]) => (
-                  <button
-                    key={label}
-                    type="button"
-                    className={needFilter === label ? "on" : ""}
-                    onClick={() => {
-                      setNeedFilter(needFilter === label ? "" : label);
-                      setStatusFilter("all");
-                    }}
-                  >
-                    Needs: {label} ({count})
-                  </button>
-                ))}
-              </div>
+              {activeNav === "Equipment" && (
+                <div className="chips" style={{ margin: "12px 0" }}>
+                  {[
+                    { id: "all", label: "All" },
+                    { id: "working", label: "Working" },
+                    { id: "broken", label: "Not working" },
+                    { id: "needs", label: "Needs parts" },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      className={statusFilter === tab.id && !needFilter ? "on" : ""}
+                      onClick={() => { setStatusFilter(tab.id); setNeedFilter(""); }}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                  {allNeeds.map(([label, count]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      className={needFilter === label ? "on" : ""}
+                      onClick={() => {
+                        setNeedFilter(needFilter === label ? "" : label);
+                        setStatusFilter("all");
+                      }}
+                    >
+                      Needs: {label} ({count})
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {activeNav === "Dashboard" && (
                 <>
@@ -375,75 +381,77 @@ function Inventory() {
                 </>
               )}
 
-              <div className="section-heading recent-heading">
-                <div>
-                  <h2>
-                    {search || statusFilter !== "all" || needFilter
-                      ? "Filtered results"
-                      : activeNav === "Equipment"
-                      ? "All equipment"
-                      : "Recently added"}
-                  </h2>
-                  <p>
-                    {search || statusFilter !== "all" || needFilter
-                      ? `${filteredItems.length} matching items`
-                      : "Click an item to view photos, or tap Locate to highlight it."}
-                  </p>
-                </div>
-              </div>
+              {(activeNav === "Equipment" || search) && (
+                <>
+                  <div className="section-heading recent-heading">
+                    <div>
+                      <h2>
+                        {search || statusFilter !== "all" || needFilter
+                          ? "Filtered results"
+                          : "All equipment"}
+                      </h2>
+                      <p>
+                        {search || statusFilter !== "all" || needFilter
+                          ? `${filteredItems.length} matching items`
+                          : "Click an item to view photos, or tap Locate to highlight it."}
+                      </p>
+                    </div>
+                  </div>
 
-              {filteredItems.length === 0 ? (
-                <div className="empty-state">
-                  <div className="empty-illustration"><RadioTower size={31} /></div>
-                  <h3>{search || statusFilter !== "all" || needFilter ? "No matching equipment" : "Your collection starts here"}</h3>
-                  <p>
-                    {search || statusFilter !== "all" || needFilter
-                      ? "Try clearing a filter or search term."
-                      : "Add your first radio, accessory, or piece of equipment to begin building the catalog."}
-                  </p>
-                  <button className="secondary-button" onClick={() => setShowAdd(true)}>
-                    <Plus size={17} /> Add your first item
-                  </button>
-                </div>
-              ) : (
-                <div className="item-list">
-                  {filteredItems.map((item) => {
-                    const firstLoc = item.item_locations?.[0]?.storage_location_id;
-                    const itemNeeds = getNeeds(item);
-                    return (
-                      <div className="item-row" key={item.id}>
-                        <button type="button" className="item-row-main" onClick={() => setViewing(item)}>
-                          <div className="item-placeholder">
-                            {thumbFor(item) ? <img src={thumbFor(item)} alt="" /> : <RadioTower size={22} />}
-                          </div>
-                          <div className="item-main">
-                            <strong>
-                              {item.name}{" "}
-                              <span className={`status-pill ${item.condition === "Not working" ? "broken" : "working"}`}>
-                                {item.condition === "Not working" ? "Not working" : "Working"}
+                  {filteredItems.length === 0 ? (
+                    <div className="empty-state">
+                      <div className="empty-illustration"><RadioTower size={31} /></div>
+                      <h3>{search || statusFilter !== "all" || needFilter ? "No matching equipment" : "Your collection starts here"}</h3>
+                      <p>
+                        {search || statusFilter !== "all" || needFilter
+                          ? "Try clearing a filter or search term."
+                          : "Add your first radio, accessory, or piece of equipment to begin building the catalog."}
+                      </p>
+                      <button className="secondary-button" onClick={() => setShowAdd(true)}>
+                        <Plus size={17} /> Add your first item
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="item-list">
+                      {filteredItems.map((item) => {
+                        const firstLoc = item.item_locations?.[0]?.storage_location_id;
+                        const itemNeeds = getNeeds(item);
+                        return (
+                          <div className="item-row" key={item.id}>
+                            <button type="button" className="item-row-main" onClick={() => setViewing(item)}>
+                              <div className="item-placeholder">
+                                {thumbFor(item) ? <img src={thumbFor(item)} alt="" /> : <RadioTower size={22} />}
+                              </div>
+                              <div className="item-main">
+                                <strong>
+                                  {item.name}{" "}
+                                  <span className={`status-pill ${item.condition === "Not working" ? "broken" : "working"}`}>
+                                    {item.condition === "Not working" ? "Not working" : "Working"}
+                                  </span>
+                                </strong>
+                                <span>
+                                  {item.manufacturer} {item.model}
+                                  {itemNeeds.length > 0 && ` · Needs: ${itemNeeds.join(", ")}`}
+                                </span>
+                              </div>
+                              <span className="item-category">{item.category}</span>
+                              <span className="item-location">
+                                <MapPin size={14} />{" "}
+                                {item.item_locations?.map(formatLocation).filter(Boolean).join(", ") ||
+                                  "Location not assigned"}
                               </span>
-                            </strong>
-                            <span>
-                              {item.manufacturer} {item.model}
-                              {itemNeeds.length > 0 && ` · Needs: ${itemNeeds.join(", ")}`}
-                            </span>
+                            </button>
+                            {firstLoc && (
+                              <button type="button" className="locate-button" onClick={() => locate(firstLoc)}>
+                                <MapPin size={14} /> Locate
+                              </button>
+                            )}
                           </div>
-                          <span className="item-category">{item.category}</span>
-                          <span className="item-location">
-                            <MapPin size={14} />{" "}
-                            {item.item_locations?.map(formatLocation).filter(Boolean).join(", ") ||
-                              "Location not assigned"}
-                          </span>
-                        </button>
-                        {firstLoc && (
-                          <button type="button" className="locate-button" onClick={() => locate(firstLoc)}>
-                            <MapPin size={14} /> Locate
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
               )}
             </>
           )}
