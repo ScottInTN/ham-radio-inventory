@@ -355,7 +355,7 @@ function Inventory() {
                     <div className="stat-card"><div className="stat-icon blue-bg"><RadioTower size={20} /></div><div><span>Total equipment</span><strong>{items.length}</strong><small>Items cataloged</small></div></div>
                     <div className="stat-card"><div className="stat-icon green-bg"><MapPin size={20} /></div><div><span>Storage spaces</span><strong>{roomCount}</strong><small>Rooms and areas</small></div></div>
                     <div className="stat-card"><div className="stat-icon orange-bg"><Camera size={20} /></div><div><span>Photos</span><strong>{photoCount}</strong><small>Equipment and storage</small></div></div>
-                    <div className="stat-card"><div className="stat-icon violet-bg"><Archive size={20} /></div><div><span>Unlocated items</span><strong>{items.filter((i) => !i.item_locations?.length).length}</strong><small>Need a storage location</small></div></div>
+                    <div className="stat-card"><div className="stat-icon violet-bg"><Archive size={20} /></div><div><span>Unlocated items</span><strong>{items.filter((i) => !i.item_locations?.some((l) => l.storage_location_id || l.container_id)).length}</strong><small>Need a storage location</small></div></div>
                   </div>
 
                   <div className="section-heading">
@@ -416,8 +416,14 @@ function Inventory() {
                       {filteredItems.map((item) => {
                         const firstLoc = item.item_locations?.[0]?.storage_location_id;
                         const itemNeeds = getNeeds(item);
+                        const isUnlocated = !item.item_locations?.some(
+                          (l) => l.storage_location_id || l.container_id
+                        );
                         return (
-                          <div className="item-row" key={item.id}>
+                          <div
+                            className={`item-row ${isUnlocated ? "unlocated" : ""}`}
+                            key={item.id}
+                          >
                             <button type="button" className="item-row-main" onClick={() => setViewing(item)}>
                               <div className="item-placeholder">
                                 {thumbFor(item) ? <img src={thumbFor(item)} alt="" /> : <RadioTower size={22} />}
