@@ -54,7 +54,9 @@ export default function ItemViewer({ item, onClose, onEdit, onShow }) {
   const itemNeeds = Array.isArray(item.specifications?._needs)
     ? item.specifications._needs
     : [];
-  const locations = (item.item_locations || []).filter((l) => l.storage_locations?.name);
+  const locations = (item.item_locations || []).filter(
+    (l) => l.storage_locations?.name || l.containers?.name
+  );
 
   return (
     <div
@@ -157,16 +159,21 @@ export default function ItemViewer({ item, onClose, onEdit, onShow }) {
             <div className="viewer-locations">
               <strong>Stored in</strong>
               <div className="chips" style={{ margin: "8px 0 0" }}>
-                {locations.map((loc) => (
-                  <button
-                    key={loc.storage_location_id}
-                    type="button"
-                    className="locate-button"
-                    onClick={() => onShow(loc.storage_location_id)}
-                  >
-                    <MapPin size={14} /> {loc.storage_locations.name}
-                  </button>
-                ))}
+                {locations.map((loc) => {
+                  const box = loc.containers?.name;
+                  const shelf = loc.storage_locations?.name;
+                  const label = box && shelf ? `${box} (on ${shelf})` : box || shelf;
+                  return (
+                    <button
+                      key={`${loc.storage_location_id || "none"}-${loc.container_id || "none"}`}
+                      type="button"
+                      className="locate-button"
+                      onClick={() => loc.storage_location_id && onShow(loc.storage_location_id)}
+                    >
+                      <MapPin size={14} /> {label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
