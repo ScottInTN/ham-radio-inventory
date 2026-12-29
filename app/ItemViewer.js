@@ -50,7 +50,10 @@ export default function ItemViewer({ item, onClose, onEdit, onShow }) {
     if (el) el.scrollBy({ left: dir * el.clientWidth, behavior: "smooth" });
   };
 
-  const specEntries = Object.entries(item.specifications || {});
+  const specEntries = Object.entries(item.specifications || {}).filter(([k]) => k !== "_needs");
+  const itemNeeds = Array.isArray(item.specifications?._needs)
+    ? item.specifications._needs
+    : [];
   const locations = (item.item_locations || []).filter((l) => l.storage_locations?.name);
 
   return (
@@ -119,12 +122,20 @@ export default function ItemViewer({ item, onClose, onEdit, onShow }) {
         )}
 
         <div className="viewer-details">
-          {(item.manufacturer || item.model || item.serial_number || item.condition) && (
+          <div className="viewer-status-row">
+            <span className={`status-pill ${item.condition === "Not working" ? "broken" : "working"}`}>
+              {item.condition === "Not working" ? "Not working" : "Working"}
+            </span>
+            {itemNeeds.map((need) => (
+              <span key={need} className="need-pill">Needs: {need}</span>
+            ))}
+          </div>
+
+          {(item.manufacturer || item.model || item.serial_number || item.quantity > 1) && (
             <div className="viewer-meta">
               {item.manufacturer && <span><strong>Make:</strong> {item.manufacturer}</span>}
               {item.model && <span><strong>Model:</strong> {item.model}</span>}
               {item.serial_number && <span><strong>Serial:</strong> {item.serial_number}</span>}
-              {item.condition && <span><strong>Condition:</strong> {item.condition}</span>}
               {item.quantity > 1 && <span><strong>Qty:</strong> {item.quantity}</span>}
             </div>
           )}
