@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import AuthGate from "./AuthGate";
 import ItemEditor from "./ItemEditor";
+import ItemViewer from "./ItemViewer";
 import Rooms from "./Rooms";
 import { supabase } from "../lib/supabase";
 import {
@@ -51,6 +52,7 @@ function Inventory() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const [viewing, setViewing] = useState(null);
   const [editing, setEditing] = useState(null);
   const [thumbs, setThumbs] = useState({});
   const [focus, setFocus] = useState(null);
@@ -218,7 +220,7 @@ function Inventory() {
           {error && !showAdd && <p className="form-error" role="alert">{error}</p>}
 
           {activeNav === "Storage Explorer" ? (
-            <Rooms key={focus || "all"} items={items} focus={focus} onOpenItem={setEditing} onChange={loadItems} />
+            <Rooms key={focus || "all"} items={items} focus={focus} onOpenItem={setViewing} onChange={loadItems} />
           ) : activeNav === "Containers" ? (
             <div className="panel-card">
               <div className="section-heading" style={{ marginTop: 0 }}>
@@ -304,7 +306,7 @@ function Inventory() {
               <div className="section-heading recent-heading">
                 <div>
                   <h2>{search ? "Search results" : activeNav === "Equipment" ? "All equipment" : "Recently added"}</h2>
-                  <p>{search ? `${filteredItems.length} matching items` : "Click an item to edit, or tap Locate to highlight it."}</p>
+                  <p>{search ? `${filteredItems.length} matching items` : "Click an item to view photos, or tap Locate to highlight it."}</p>
                 </div>
               </div>
 
@@ -327,7 +329,7 @@ function Inventory() {
                     const firstLoc = item.item_locations?.[0]?.storage_location_id;
                     return (
                       <div className="item-row" key={item.id}>
-                        <button type="button" className="item-row-main" onClick={() => setEditing(item)}>
+                        <button type="button" className="item-row-main" onClick={() => setViewing(item)}>
                           <div className="item-placeholder">
                             {thumbFor(item) ? <img src={thumbFor(item)} alt="" /> : <RadioTower size={22} />}
                           </div>
@@ -358,6 +360,22 @@ function Inventory() {
         </div>
       </section>
 
+      {viewing && (
+        <ItemViewer
+          key={viewing.id}
+          item={viewing}
+          onClose={() => setViewing(null)}
+          onEdit={(item) => {
+            setViewing(null);
+            setEditing(item);
+          }}
+          onShow={(id) => {
+            setViewing(null);
+            locate(id);
+          }}
+        />
+      )}
+
       {editing && (
         <ItemEditor
           key={editing.id}
@@ -365,7 +383,10 @@ function Inventory() {
           categories={categories}
           onClose={() => setEditing(null)}
           onSaved={loadItems}
-          onShow={locate}
+          onShow={(id) => {
+            setEditing(null);
+            locate(id);
+          }}
         />
       )}
 
