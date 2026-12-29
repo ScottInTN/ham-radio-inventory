@@ -194,8 +194,6 @@ export default function Rooms({ items, focus, onOpenItem, onOpenContainer, onCha
     if (!label) return;
     setMarking(null);
     run(async () => {
-      // Always create a NEW unique storage_location for each drawn box
-      // so two photos can both have a "Top Shelf" without merging.
       const target = check(
         await supabase
           .from("storage_locations")
@@ -294,4 +292,115 @@ export default function Rooms({ items, focus, onOpenItem, onOpenContainer, onCha
                 ref={galleryRef}
               >
                 {room.location_photos.map((photo, i) => (
-                  <figure key={photo.
+                  <figure key={photo.id}>
+                    <div
+                      className={`stage ${marking === photo.id ? "marking" : ""}`}
+                      {...(marking === photo.id
+                        ? {
+                            onPointerDown: down,
+                            onPointerMove: move,
+                            onPointerUp: () => up(photo),
+                            onPointerCancel: () => { start.current = null; setBox(null); },
+                          }
+                        : {})}
+                    >
+                      <img src={photo.url} alt={`${room.name}, photo ${i + 1}`} draggable="false" />
+                      {(photo.photo_hotspots || []).map((spot) => (
+                        <button
+                          key={spot.id}
+                          type="button"
+                          title={spot.label}
+                          aria-label={spot.label}
+                          className={`hotspot ${spot.storage_location_id === areaId ? "selected" : ""}`}
+                          style={place(spot)}
+                          onClick={() => setAreaId(spot.storage_location_id)}
+                        />
+                      ))}
+                      {marking === photo.id && box && <div className="hotspot selected" style={place(box)} />}
+                    </div>
+                    <figcaption>
+                      <span>{i + 1} of {room.location_photos.length}</span>
+                      <button type="button" onClick={() => setMarking(marking === photo.id ? null : photo.id)}>
+                        {marking === photo.id ? "Cancel" : "Mark area"}
+                      </button>
+                      <button type="button" onClick={() => removePhoto(photo)}>Remove photo</button>
+                    </figcaption>
+                    <input
+                      className="caption-input"
+                      defaultValue={photo.caption || ""}
+                      placeholder="Add caption (e.g. North wall shelves)…"
+                      onBlur={(e) => {
+                        if (e.target.value !== (photo.caption || "")) saveCaption(photo, e.target.value.trim());
+                      }}
+                    />
+                  </figure>
+                ))}
+              </div>
+            </>
+          )}
+
+          {marking && <p>Drag across the photo to draw a box around a shelf or area.</p>}
+          <label className="secondary-button photo-add">
+            Add room photos
+            <input type="file" accept="image/*" multiple hidden onChange={addPhotos} />
+          </label>
+
+          {area && (
+            <section className="area-panel">
+              <div className="room-toolbar" style={{ marginBottom: 8 }}>
+                <h2 style={{ margin: 0 }}>{area.name}</h2>
+                <div className="room-actions">
+                  <button type="button" className="text-button" onClick={renameArea}>
+                    Rename area
+                  </button>
+                  <button type="button" className="text-button danger-text" onClick={removeArea}>
+                    <Trash2 size={14} /> Delete area
+                  </button>
+                </div>
+              </div>
+
+              {area.containers?.length > 0 && (
+                <>
+                  <p style={{ margin: "8px 0 6px", fontWeight: 600 }}>Containers on this shelf</p>
+                  <div className="chips" style={{ marginTop: 0 }}>
+                    {area.containers.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        className="on"
+                        style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                        onClick={() => onOpenContainer(c.id)}
+                      >
+                        <Boxes size={14} /> {c.name}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {here.length === 0 && !area.containers?.length && (
+                <p>Nothing here yet. Open an item and tap this box on the photo to assign it here.</p>
+              )}
+
+              {here.map((item) => {
+                const boxName = item.item_locations?.find(
+                  (l) => l.storage_location_id === area.id && l.containers?.name
+                )?.containers?.name;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="secondary-button photo-add"
+                    onClick={() => onOpenItem(item)}
+                  >
+                    {item.name} {boxName ? `— in ${boxName}` : ""}
+                  </button>
+                );
+              })}
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
