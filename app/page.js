@@ -31,6 +31,9 @@ const navigation = [
 ];
 
 const toItem = (row) => ({ ...row, category: row.categories?.name || "Other", notes: row.description });
+const getNeeds = (item) =>
+  Array.isArray(item.specifications?._needs) ? item.specifications._needs : [];
+
 const columns =
   "*, categories(name), item_photos(storage_path, is_primary), item_locations(storage_location_id, storage_locations(name))";
 
@@ -45,6 +48,8 @@ export default function Home() {
 function Inventory() {
   const [activeNav, setActiveNav] = useState("Dashboard");
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [needFilter, setNeedFilter] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [items, setItems] = useState([]);
   const [form, setForm] = useState({ name: "", category: "Ham Radios", manufacturer: "", model: "", notes: "" });
@@ -76,15 +81,42 @@ function Inventory() {
   const thumbFor = (item) => thumbs[item.item_photos?.find((p) => p.is_primary)?.storage_path];
   const photoCount = items.reduce((total, item) => total + (item.item_photos?.length || 0), 0);
 
+  const allNeeds = useMemo(() => {
+    const counts = {};
+    items.forEach((item) => {
+      getNeeds(item).forEach((n) => {
+        const key = n.trim();
+        if (key) counts[key] = (counts[key] || 0) + 1;
+      });
+    });
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [items]);
+
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((item) => {
+      const itemNeeds = getNeeds(item);
+      if (statusFilter === "working" && item.condition === "Not working") return false;
+      if (statusFilter === "broken" && item.condition !== "Not working") return false;
+      if (statusFilter === "needs" && itemNeeds.length === 0) return false;
+      if (needFilter && !itemNeeds.some((n) => n.toLowerCase() === needFilter.toLowerCase())) {
+        return false;
+      }
       if (!q) return true;
       const locs = (item.item_locations || []).map((l) => l.storage_locations?.name || "").join(" ");
-      return [item.name, item.category, item.manufacturer, item.model, item.serial_number, item.notes, locs]
-        .some((value) => (value || "").toLowerCase().includes(q));
+      return [
+        item.name,
+        item.category,
+        item.manufacturer,
+        item.model,
+        item.serial_number,
+        item.notes,
+        item.condition,
+        locs,
+        itemNeeds.join(" "),
+      ].some((value) => (value || "").toLowerCase().includes(q));
     });
-  }, [items, search]);
+  }, [items, search, statusFilter, needFilter]);
 
   async function addItem(event) {
     event.preventDefault();
@@ -102,6 +134,7 @@ function Inventory() {
             manufacturer: form.manufacturer.trim(),
             model: form.model.trim(),
             description: form.notes.trim(),
+            condition: "Working",
           })
           .select(columns)
           .single();
@@ -209,7 +242,7 @@ function Inventory() {
                   ? "Track totes, bins, and storage boxes across your spaces."
                   : activeNav === "Settings"
                   ? "Account and workspace overview."
-                  : "Browse, search, and locate items in your collection."}
+                  : "Browse, search, filter by parts needed, and locate items."}
               </p>
             </div>
             <button className="primary-button" onClick={() => setShowAdd(true)}>
@@ -265,10 +298,41 @@ function Inventory() {
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search equipment, model, serial, notes, or location..."
+                  placeholder="Search equipment, model, serial, needs, notes, or location..."
                 />
                 {search && <button className="clear-search" onClick={() => setSearch("")}><X size={17} /></button>}
                 <span className="search-shortcut">SEARCH</span>
+              </div>
+
+              <div className="chips" style={{ margin: "12px 0" }}>
+                {[
+                  { id: "all", label: "All" },
+                  { id: "working", label: "Working" },
+                  { id: "broken", label: "Not working" },
+                  { id: "needs", label: "Needs parts" },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    className={statusFilter === tab.id && !needFilter ? "on" : ""}
+                    onClick={() => { setStatusFilter(tab.id); setNeedFilter(""); }}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+                {allNeeds.map(([label, count]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    className={needFilter === label ? "on" : ""}
+                    onClick={() => {
+                      setNeedFilter(needFilter === label ? "" : label);
+                      setStatusFilter("all");
+                    }}
+                  >
+                    Needs: {label} ({count})
+                  </button>
+                ))}
               </div>
 
               {activeNav === "Dashboard" && (
@@ -305,18 +369,28 @@ function Inventory() {
 
               <div className="section-heading recent-heading">
                 <div>
-                  <h2>{search ? "Search results" : activeNav === "Equipment" ? "All equipment" : "Recently added"}</h2>
-                  <p>{search ? `${filteredItems.length} matching items` : "Click an item to view photos, or tap Locate to highlight it."}</p>
+                  <h2>
+                    {search || statusFilter !== "all" || needFilter
+                      ? "Filtered results"
+                      : activeNav === "Equipment"
+                      ? "All equipment"
+                      : "Recently added"}
+                  </h2>
+                  <p>
+                    {search || statusFilter !== "all" || needFilter
+                      ? `${filteredItems.length} matching items`
+                      : "Click an item to view photos, or tap Locate to highlight it."}
+                  </p>
                 </div>
               </div>
 
               {filteredItems.length === 0 ? (
                 <div className="empty-state">
                   <div className="empty-illustration"><RadioTower size={31} /></div>
-                  <h3>{search ? "No matching equipment" : "Your collection starts here"}</h3>
+                  <h3>{search || statusFilter !== "all" || needFilter ? "No matching equipment" : "Your collection starts here"}</h3>
                   <p>
-                    {search
-                      ? "Try another search, or add a new item."
+                    {search || statusFilter !== "all" || needFilter
+                      ? "Try clearing a filter or search term."
                       : "Add your first radio, accessory, or piece of equipment to begin building the catalog."}
                   </p>
                   <button className="secondary-button" onClick={() => setShowAdd(true)}>
@@ -327,6 +401,7 @@ function Inventory() {
                 <div className="item-list">
                   {filteredItems.map((item) => {
                     const firstLoc = item.item_locations?.[0]?.storage_location_id;
+                    const itemNeeds = getNeeds(item);
                     return (
                       <div className="item-row" key={item.id}>
                         <button type="button" className="item-row-main" onClick={() => setViewing(item)}>
@@ -334,8 +409,16 @@ function Inventory() {
                             {thumbFor(item) ? <img src={thumbFor(item)} alt="" /> : <RadioTower size={22} />}
                           </div>
                           <div className="item-main">
-                            <strong>{item.name}</strong>
-                            <span>{item.manufacturer} {item.model}</span>
+                            <strong>
+                              {item.name}{" "}
+                              <span className={`status-pill ${item.condition === "Not working" ? "broken" : "working"}`}>
+                                {item.condition === "Not working" ? "Not working" : "Working"}
+                              </span>
+                            </strong>
+                            <span>
+                              {item.manufacturer} {item.model}
+                              {itemNeeds.length > 0 && ` · Needs: ${itemNeeds.join(", ")}`}
+                            </span>
                           </div>
                           <span className="item-category">{item.category}</span>
                           <span className="item-location">
