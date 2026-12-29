@@ -3,24 +3,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { BUCKET, check, uploadPhoto } from "../lib/photos";
 
-const BUCKET = "inventory-photos";
-
-// Shrinks a photo before upload to save storage space.
-async function shrink(file) {
-  const image = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(image.width * scale);
-  canvas.height = Math.round(image.height * scale);
-  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Could not read that photo"))), "image/jpeg", 0.82));
-}
-
-const check = ({ data, error }) => { if (error) throw error; return data; };
-
-export default function ItemEditor({ item, categories, onClose, onSaved }) {
+export default function ItemEditor({ item, categories, onClose, onSaved, onShow }) {
+  const saved = (item.item_locations || []).map((l) => l.storage_location_id);
+  const [areas, setAreas] = useState([]);
+  const [picked, setPicked] = useState(saved);
+  useEffect(() => {
+    supabase.from("storage_locations").select("id, name, rooms(name)").order("name").then(({ data }) => setAreas(data || []));
+  }, []);
   const [form, setForm] = useState({
     name: item.name, category: item.category, manufacturer: item.manufacturer || "",
     model: item.model || "", serial_number: item.serial_number || "", notes: item.description || "",
@@ -61,8 +52,7 @@ export default function ItemEditor({ item, categories, onClose, onSaved }) {
     run("Uploading…", async () => {
       let hasMain = photos.some((photo) => photo.is_primary);
       for (const file of files) {
-        const path = `${item.id}/${crypto.randomUUID()}.jpg`;
-        check(await supabase.storage.from(BUCKET).upload(path, await shrink(file), { contentType: "image/jpeg" }));
+        const path = await uploadPhoto(item.id, file);
         check(await supabase.from("item_photos").insert({ item_id: item.id, storage_path: path, is_primary: !hasMain }));
         hasMain = true;
       }
@@ -96,6 +86,10 @@ export default function ItemEditor({ item, categories, onClose, onSaved }) {
         serial_number: form.serial_number.trim(), description: form.notes.trim(),
         updated_at: new Date().toISOString(),
       }).eq("id", item.id).select("id").single());
+      const added = picked.filter((id) => !saved.includes(id));
+      const removed = saved.filter((id) => !picked.includes(id));
+      if (added.length) check(await supabase.from("item_locations").insert(added.map((id) => ({ item_id: item.id, storage_location_id: id }))));
+      if (removed.length) check(await supabase.from("item_locations").delete().eq("item_id", item.id).in("storage_location_id", removed));
       onSaved();
       onClose();
     } catch (e) {
@@ -138,6 +132,16 @@ export default function ItemEditor({ item, categories, onClose, onSaved }) {
         {field("model", "Model")}
         {field("serial_number", "Serial number")}
         <label>Notes<textarea rows="3" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
+        <fieldset>
+          <legend>Stored in</legend>
+          {areas.length === 0 && <p>Mark areas on your room photos first.</p>}
+          {areas.map((a) => (
+            <div key={a.id} className="area-row">
+              <label><input type="checkbox" checked={picked.includes(a.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, a.id] : picked.filter((id) => id !== a.id))} /> {a.rooms?.name}: {a.name}</label>
+              {saved.includes(a.id) && <button type="button" className="text-button" onClick={() => onShow(a.id)}>Show me</button>}
+            </div>
+          ))}
+        </fieldset>
         <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button" disabled={busy}>Save changes</button></div>
       </form>
     </div>

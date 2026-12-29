@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import AuthGate from "./AuthGate";
 import ItemEditor from "./ItemEditor";
+import Rooms from "./Rooms";
 import { supabase } from "../lib/supabase";
 import {
   Archive, Boxes, Camera, ChevronDown, ChevronRight, 
@@ -29,7 +30,7 @@ const navigation = [
 ];
 
 const toItem = (row) => ({ ...row, category: row.categories?.name || "Other", notes: row.description });
-const columns = "*, categories(name), item_photos(storage_path, is_primary)";
+const columns = "*, categories(name), item_photos(storage_path, is_primary), item_locations(storage_location_id, storage_locations(name))";
 
 export default function Home() {
   return <AuthGate><Inventory /></AuthGate>;
@@ -47,11 +48,14 @@ function Inventory() {
 
   const [editing, setEditing] = useState(null);
   const [thumbs, setThumbs] = useState({});
+  const [focus, setFocus] = useState(null);
+  const [roomCount, setRoomCount] = useState(0);
 
   async function loadItems() {
     const { data, error } = await supabase.from("items").select(columns).order("created_at", { ascending: false });
     if (error) return setError(`Could not load equipment: ${error.message}`);
     setItems(data.map(toItem));
+    supabase.from("rooms").select("id", { count: "exact", head: true }).then(({ count }) => setRoomCount(count || 0));
     const paths = data.flatMap((row) => row.item_photos.filter((p) => p.is_primary).map((p) => p.storage_path));
     if (!paths.length) return setThumbs({});
     const links = await supabase.storage.from("inventory-photos").createSignedUrls(paths, 3600);
@@ -154,6 +158,9 @@ function Inventory() {
 
           {error && !showAdd && <p className="form-error" role="alert">{error}</p>}
 
+          {activeNav === "Storage Explorer" ? (
+            <Rooms key={focus || "all"} items={items} focus={focus} onOpenItem={setEditing} onChange={loadItems} />
+          ) : (<>
           <div className="search-panel">
             <Search size={20}/>
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search equipment, model, manufacturer, or category..." />
@@ -163,9 +170,9 @@ function Inventory() {
 
           <div className="stats-grid">
             <div className="stat-card"><div className="stat-icon blue-bg"><RadioTower size={20}/></div><div><span>Total equipment</span><strong>{items.length}</strong><small>Items cataloged</small></div></div>
-            <div className="stat-card"><div className="stat-icon green-bg"><MapPin size={20}/></div><div><span>Storage spaces</span><strong>0</strong><small>Rooms and areas</small></div></div>
+            <div className="stat-card"><div className="stat-icon green-bg"><MapPin size={20}/></div><div><span>Storage spaces</span><strong>{roomCount}</strong><small>Rooms and areas</small></div></div>
             <div className="stat-card"><div className="stat-icon orange-bg"><Camera size={20}/></div><div><span>Photos</span><strong>{photoCount}</strong><small>Equipment and storage</small></div></div>
-            <div className="stat-card"><div className="stat-icon violet-bg"><Archive size={20}/></div><div><span>Unlocated items</span><strong>{items.length}</strong><small>Need a storage location</small></div></div>
+            <div className="stat-card"><div className="stat-icon violet-bg"><Archive size={20}/></div><div><span>Unlocated items</span><strong>{items.filter((i) => !i.item_locations?.length).length}</strong><small>Need a storage location</small></div></div>
           </div>
 
           <div className="section-heading">
@@ -202,16 +209,17 @@ function Inventory() {
                   <div className="item-placeholder">{thumbFor(item) ? <img src={thumbFor(item)} alt="" /> : <RadioTower size={22}/>}</div>
                   <div className="item-main"><strong>{item.name}</strong><span>{item.manufacturer} {item.model}</span></div>
                   <span className="item-category">{item.category}</span>
-                  <span className="item-location"><MapPin size={14}/> Location not assigned</span>
+                  <span className="item-location"><MapPin size={14}/> {item.item_locations?.map((l) => l.storage_locations?.name).join(", ") || "Location not assigned"}</span>
                 </button>
               ))}
             </div>
           )}
+          </>)}
           <footer>Ham Radio Inventory <span>·</span> Built to keep your collection connected.</footer>
         </div>
       </section>
 
-      {editing && <ItemEditor key={editing.id} item={editing} categories={categories} onClose={() => setEditing(null)} onSaved={loadItems} />}
+      {editing && <ItemEditor key={editing.id} item={editing} categories={categories} onClose={() => setEditing(null)} onSaved={loadItems} onShow={(id) => { setFocus(id); setEditing(null); setActiveNav("Storage Explorer"); }} />}
 
       {showAdd && (
         <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowAdd(false); }}>

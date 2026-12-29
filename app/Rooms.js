@@ -1,0 +1,161 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { supabase } from "../lib/supabase";
+import { BUCKET, check, uploadPhoto } from "../lib/photos";
+
+const STARTERS = ["Basement workstation", "3D printer room"];
+
+export default function Rooms({ items, focus, onOpenItem, onChange }) {
+  const [rooms, setRooms] = useState(null);
+  const [roomId, setRoomId] = useState(null);
+  const [areaId, setAreaId] = useState(focus || null);
+  const [marking, setMarking] = useState(null);
+  const [box, setBox] = useState(null);
+  const [status, setStatus] = useState("");
+  const start = useRef(null);
+
+  const load = useCallback(async () => {
+    const data = check(await supabase.from("rooms")
+      .select("*, storage_locations(id, name), location_photos(*, photo_hotspots(*))").order("created_at"));
+    const paths = data.flatMap((r) => r.location_photos.map((p) => p.storage_path));
+    const links = paths.length ? check(await supabase.storage.from(BUCKET).createSignedUrls(paths, 3600)) : [];
+    const urls = Object.fromEntries(links.map((link, i) => [paths[i], link.signedUrl]));
+    data.forEach((r) => {
+      r.location_photos.sort((a, b) => a.created_at.localeCompare(b.created_at));
+      r.location_photos.forEach((p) => { p.url = urls[p.storage_path]; });
+    });
+    setRooms(data);
+  }, []);
+
+  useEffect(() => { load().catch((e) => setStatus(e.message)); }, [load]);
+
+  const room = rooms?.find((r) => r.id === roomId)
+    || rooms?.find((r) => r.storage_locations.some((a) => a.id === focus))
+    || rooms?.[0];
+  const area = room?.storage_locations.find((a) => a.id === areaId);
+  const ready = Boolean(rooms);
+
+  // Scroll to the first photo that shows the highlighted area.
+  useEffect(() => {
+    if (ready && focus) document.querySelector(".hotspot.selected")?.closest("figure")?.scrollIntoView({ block: "nearest", inline: "start" });
+  }, [ready, focus]);
+
+  async function run(work) {
+    setStatus("Working…");
+    try { await work(); setStatus(""); } catch (e) { setStatus(`Something went wrong: ${e.message}`); }
+    await load().catch(() => {});
+    onChange();
+  }
+
+  const addRooms = (names) => run(async () => check(await supabase.from("rooms").insert(names.map((name) => ({ name })))));
+  function newRoom() {
+    const name = window.prompt("Room name")?.trim();
+    if (name) addRooms([name]);
+  }
+
+  function addPhotos(event) {
+    const files = [...event.target.files];
+    event.target.value = "";
+    run(async () => {
+      for (const file of files) {
+        const path = await uploadPhoto(`rooms/${room.id}`, file);
+        check(await supabase.from("location_photos").insert({ room_id: room.id, storage_path: path }));
+      }
+    });
+  }
+
+  function removePhoto(photo) {
+    if (!window.confirm("Remove this photo and the boxes drawn on it?")) return;
+    run(async () => {
+      check(await supabase.storage.from(BUCKET).remove([photo.storage_path]));
+      check(await supabase.from("location_photos").delete().eq("id", photo.id));
+    });
+  }
+
+  function removeArea() {
+    if (!window.confirm(`Delete the area "${area.name}"? Items stay in your catalog.`)) return;
+    run(async () => {
+      check(await supabase.from("item_locations").delete().eq("storage_location_id", area.id));
+      check(await supabase.from("storage_locations").delete().eq("id", area.id));
+      setAreaId(null);
+    });
+  }
+
+  const point = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const clamp = (n) => Math.min(1, Math.max(0, n));
+    return { x: clamp((e.clientX - r.left) / r.width), y: clamp((e.clientY - r.top) / r.height) };
+  };
+  const down = (e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); start.current = point(e); };
+  const move = (e) => {
+    if (!start.current) return;
+    const a = start.current, b = point(e);
+    setBox({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) });
+  };
+
+  function up(photo) {
+    start.current = null;
+    const drawn = box;
+    setBox(null);
+    if (!drawn || drawn.width < 0.03 || drawn.height < 0.03) return;
+    const name = (area?.name && window.confirm(`Is this box for "${area.name}"?`))
+      ? area.name : window.prompt("Name this area (for example: Top shelf)")?.trim();
+    if (!name) return;
+    setMarking(null);
+    run(async () => {
+      const existing = room.storage_locations.find((a) => a.name.toLowerCase() === name.toLowerCase());
+      const location = existing || check(await supabase.from("storage_locations").insert({ room_id: room.id, name }).select("id").single());
+      check(await supabase.from("photo_hotspots").insert({ location_photo_id: photo.id, storage_location_id: location.id, label: name, ...drawn }));
+      setAreaId(location.id);
+    });
+  }
+
+  const place = (b) => ({ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.width * 100}%`, height: `${b.height * 100}%` });
+
+  if (!rooms) return <p>{status || "Loading rooms…"}</p>;
+  if (!room) return <button className="primary-button" onClick={() => addRooms(STARTERS)}>Add my two rooms</button>;
+
+  const here = items.filter((i) => i.item_locations?.some((l) => l.storage_location_id === area?.id));
+
+  return (
+    <div className="rooms">
+      <div className="chips">
+        {rooms.map((r) => <button key={r.id} className={r.id === room.id ? "on" : ""} onClick={() => { setRoomId(r.id); setAreaId(null); setMarking(null); }}>{r.name}</button>)}
+        <button onClick={newRoom}>+ Room</button>
+      </div>
+      {status && <p className="form-error" role="status">{status}</p>}
+      <div className="gallery" key={room.id}>
+        {room.location_photos.map((photo, i) => (
+          <figure key={photo.id}>
+            <div className={`stage ${marking === photo.id ? "marking" : ""}`}
+              {...(marking === photo.id ? { onPointerDown: down, onPointerMove: move, onPointerUp: () => up(photo), onPointerCancel: () => { start.current = null; setBox(null); } } : {})}>
+              <img src={photo.url} alt={`${room.name}, photo ${i + 1}`} draggable="false" />
+              {photo.photo_hotspots.map((spot) => (
+                <button key={spot.id} className={`hotspot ${spot.storage_location_id === area?.id ? "selected" : ""}`} style={place(spot)} onClick={() => setAreaId(spot.storage_location_id)}>
+                  <span>{spot.label}</span>
+                </button>
+              ))}
+              {marking === photo.id && box && <div className="hotspot selected" style={place(box)} />}
+            </div>
+            <figcaption>
+              <span>{i + 1} of {room.location_photos.length}</span>
+              <button onClick={() => setMarking(marking === photo.id ? null : photo.id)}>{marking === photo.id ? "Cancel marking" : "Mark an area"}</button>
+              <button onClick={() => removePhoto(photo)}>Remove</button>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+      {marking && <p>Drag your finger across the photo to draw a box.</p>}
+      <label className="secondary-button photo-add">Add room photos<input type="file" accept="image/*" multiple hidden onChange={addPhotos} /></label>
+      {area && (
+        <section>
+          <h2>{area.name}</h2>
+          {here.length === 0 && <p>Nothing here yet. Open an item and tick this area under “Stored in”.</p>}
+          {here.map((item) => <button key={item.id} className="secondary-button photo-add" onClick={() => onOpenItem(item)}>{item.name}</button>)}
+          <button className="text-button" onClick={removeArea}>Delete this area</button>
+        </section>
+      )}
+    </div>
+  );
+}
