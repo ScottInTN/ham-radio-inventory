@@ -11,6 +11,7 @@ export default function Rooms({ items, focus, onOpenItem, onChange }) {
   const [rooms, setRooms] = useState(null);
   const [roomId, setRoomId] = useState(null);
   const [areaId, setAreaId] = useState(focus || null);
+  const [viewMode, setViewMode] = useState(focus ? "all" : "swipe");
   const [marking, setMarking] = useState(null);
   const [box, setBox] = useState(null);
   const [status, setStatus] = useState("");
@@ -43,16 +44,6 @@ export default function Rooms({ items, focus, onOpenItem, onChange }) {
     rooms?.find((r) => r.storage_locations.some((a) => a.id === focus)) ||
     rooms?.[0];
   const area = room?.storage_locations.find((a) => a.id === areaId);
-  const ready = Boolean(rooms);
-
-  useEffect(() => {
-    if (ready && focus) {
-      document.querySelector(".hotspot.selected")?.closest("figure")?.scrollIntoView({
-        block: "nearest",
-        inline: "start",
-      });
-    }
-  }, [ready, focus]);
 
   async function run(work) {
     setStatus("Working…");
@@ -174,6 +165,17 @@ export default function Rooms({ items, focus, onOpenItem, onChange }) {
 
   const here = items.filter((i) => i.item_locations?.some((l) => l.storage_location_id === area?.id));
 
+  // When "All views" is active, put photos with the selected area first (or show all room photos).
+  const matchingPhotos = area
+    ? room.location_photos.filter((p) => p.photo_hotspots.some((s) => s.storage_location_id === area.id))
+    : [];
+  const photosToShow =
+    viewMode === "all"
+      ? matchingPhotos.length > 0
+        ? matchingPhotos
+        : room.location_photos
+      : room.location_photos;
+
   return (
     <div className="rooms">
       <div className="room-toolbar">
@@ -182,7 +184,7 @@ export default function Rooms({ items, focus, onOpenItem, onChange }) {
             <button
               key={r.id}
               className={r.id === room.id ? "on" : ""}
-              onClick={() => { setRoomId(r.id); setAreaId(null); setMarking(null); }}
+              onClick={() => { setRoomId(r.id); setAreaId(null); setMarking(null); setViewMode("swipe"); }}
             >
               {r.name}
             </button>
@@ -199,17 +201,28 @@ export default function Rooms({ items, focus, onOpenItem, onChange }) {
 
       {room.location_photos.length > 1 && (
         <div className="gallery-nav">
-          <button type="button" className="secondary-button" onClick={() => scrollGallery(-1)}>
-            <ChevronLeft size={16} /> Prev
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => setViewMode(viewMode === "all" ? "swipe" : "all")}
+          >
+            {viewMode === "all" ? "Switch to swipe view" : "Show all photos on one page"}
           </button>
-          <button type="button" className="secondary-button" onClick={() => scrollGallery(1)}>
-            Next <ChevronRight size={16} />
-          </button>
+          {viewMode === "swipe" && (
+            <>
+              <button type="button" className="secondary-button" onClick={() => scrollGallery(-1)}>
+                <ChevronLeft size={16} /> Prev
+              </button>
+              <button type="button" className="secondary-button" onClick={() => scrollGallery(1)}>
+                Next <ChevronRight size={16} />
+              </button>
+            </>
+          )}
         </div>
       )}
 
-      <div className="gallery" key={room.id} ref={galleryRef}>
-        {room.location_photos.map((photo, i) => (
+      <div className={viewMode === "all" ? "gallery-grid" : "gallery"} key={`${room.id}-${viewMode}`} ref={galleryRef}>
+        {photosToShow.map((photo, i) => (
           <figure key={photo.id}>
             <div
               className={`stage ${marking === photo.id ? "marking" : ""}`}
@@ -236,7 +249,7 @@ export default function Rooms({ items, focus, onOpenItem, onChange }) {
               {marking === photo.id && box && <div className="hotspot selected" style={place(box)} />}
             </div>
             <figcaption>
-              <span>{i + 1} of {room.location_photos.length}</span>
+              <span>{i + 1} of {photosToShow.length}</span>
               <button onClick={() => setMarking(marking === photo.id ? null : photo.id)}>
                 {marking === photo.id ? "Cancel marking" : "Mark an area"}
               </button>
