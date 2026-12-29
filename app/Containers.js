@@ -124,6 +124,13 @@ export default function Containers({ items, onOpenItem, onLocate, onChange }) {
   function toggleItemInContainer(item, checked) {
     run(async () => {
       if (checked) {
+        // Clear any previous shelf/container assignment so the item lives in one place
+        check(
+          await supabase
+            .from("item_locations")
+            .delete()
+            .eq("item_id", item.id)
+        );
         check(
           await supabase.from("item_locations").insert({
             item_id: item.id,
