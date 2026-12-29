@@ -6,7 +6,9 @@ import { supabase } from "../lib/supabase";
 import { BUCKET, check, uploadPhoto } from "../lib/photos";
 
 const toSpecRows = (specs) =>
-  Object.entries(specs || {}).map(([key, value]) => ({ key, value: String(value ?? "") }));
+  Object.entries(specs || {})
+    .filter(([key]) => key !== "_needs")
+    .map(([key, value]) => ({ key, value: String(value ?? "") }));
 
 export default function ItemEditor({ item, categories, onClose, onSaved, onShow }) {
   const saved = (item.item_locations || []).map((l) => l.storage_location_id).filter(Boolean);
@@ -23,10 +25,15 @@ export default function ItemEditor({ item, categories, onClose, onSaved, onShow 
     manufacturer: item.manufacturer || "",
     model: item.model || "",
     serial_number: item.serial_number || "",
-    condition: item.condition || "",
+    condition: item.condition === "Not working" ? "Not working" : "Working",
     quantity: item.quantity || 1,
     notes: item.description || "",
   });
+  const [needs, setNeeds] = useState(
+    Array.isArray(item.specifications?._needs)
+      ? item.specifications._needs.join(", ")
+      : item.specifications?._needs || ""
+  );
   const [specs, setSpecs] = useState(() => toSpecRows(item.specifications));
   const [photos, setPhotos] = useState([]);
   const [status, setStatus] = useState("");
@@ -143,8 +150,13 @@ export default function ItemEditor({ item, categories, onClose, onSaved, onShow 
       const specifications = {};
       specs.forEach(({ key, value }) => {
         const k = key.trim();
-        if (k) specifications[k] = value.trim();
+        if (k && k !== "_needs") specifications[k] = value.trim();
       });
+      const parsedNeeds = needs
+        .split(",")
+        .map((n) => n.trim())
+        .filter(Boolean);
+      if (parsedNeeds.length) specifications._needs = parsedNeeds;
 
       const category = check(
         await supabase.from("categories").select("id").eq("name", form.category).maybeSingle()
@@ -158,7 +170,7 @@ export default function ItemEditor({ item, categories, onClose, onSaved, onShow 
             manufacturer: form.manufacturer.trim(),
             model: form.model.trim(),
             serial_number: form.serial_number.trim(),
-            condition: form.condition.trim() || null,
+            condition: form.condition,
             quantity: Math.max(1, Number(form.quantity) || 1),
             description: form.notes.trim(),
             specifications,
@@ -270,8 +282,25 @@ export default function ItemEditor({ item, categories, onClose, onSaved, onShow 
         </div>
         <div className="form-two">
           {field("serial_number", "Serial number")}
-          {field("condition", "Condition (e.g. Working, Mint)")}
+          <label>
+            Status
+            <select
+              value={form.condition}
+              onChange={(e) => setForm({ ...form, condition: e.target.value })}
+            >
+              <option value="Working">Working</option>
+              <option value="Not working">Not working</option>
+            </select>
+          </label>
         </div>
+        <label>
+          Needs (comma-separated, e.g. power cord, antenna, fuse)
+          <input
+            value={needs}
+            onChange={(e) => setNeeds(e.target.value)}
+            placeholder="Optional — leave blank if complete"
+          />
+        </label>
         <label>
           Notes
           <textarea rows="3" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
