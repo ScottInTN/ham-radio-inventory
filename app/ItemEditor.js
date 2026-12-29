@@ -24,18 +24,10 @@ export default function ItemEditor({ item, categories, onClose, onSaved, onShow 
       .map(([k, v]) => ({ key: k, value: String(v) }))
   );
 
-  const [locationIds, setLocationIds] = useState(() =>
-    (item.item_locations || [])
-      .map((l) => l.storage_location_id)
-      .filter(Boolean)
-  );
-  const [containerByLoc, setContainerByLoc] = useState(() => {
-    const map = {};
-    (item.item_locations || []).forEach((l) => {
-      if (l.storage_location_id && l.container_id) map[l.storage_location_id] = l.container_id;
-    });
-    return map;
-  });
+  // Single location per item
+  const firstLoc = item.item_locations?.[0] || null;
+  const [locationId, setLocationId] = useState(firstLoc?.storage_location_id || null);
+  const [containerId, setContainerId] = useState(firstLoc?.container_id || null);
 
   const [photos, setPhotos] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -167,15 +159,16 @@ export default function ItemEditor({ item, categories, onClose, onSaved, onShow 
           .eq("id", item.id)
       );
 
-      // Replace item_locations with the visually selected shelf/areas
+      // Enforce a single location per item
       check(await supabase.from("item_locations").delete().eq("item_id", item.id));
-      if (locationIds.length > 0) {
-        const rows = locationIds.map((locId) => ({
-          item_id: item.id,
-          storage_location_id: locId,
-          container_id: containerByLoc[locId] || null,
-        }));
-        check(await supabase.from("item_locations").insert(rows));
+      if (locationId) {
+        check(
+          await supabase.from("item_locations").insert({
+            item_id: item.id,
+            storage_location_id: locationId,
+            container_id: containerId || null,
+          })
+        );
       }
 
       onSaved();
@@ -281,27 +274,23 @@ export default function ItemEditor({ item, categories, onClose, onSaved, onShow 
         <fieldset style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 12, marginTop: 12 }}>
           <legend>Stored in (tap a box on the photo)</legend>
           <LocationPicker
-            selectedIds={locationIds}
-            onToggle={(id) =>
-              setLocationIds((prev) => {
-                if (prev.includes(id)) {
-                  setContainerByLoc((m) => {
-                    const copy = { ...m };
-                    delete copy[id];
-                    return copy;
-                  });
-                  return prev.filter((x) => x !== id);
-                }
-                return [...prev, id];
-              })
-            }
+            selectedIds={locationId ? [locationId] : []}
+            onToggle={(id) => {
+              if (locationId === id) {
+                setLocationId(null);
+                setContainerId(null);
+              } else {
+                setLocationId(id);
+                setContainerId(null); // moving to a shelf directly clears any old container
+              }
+            }}
           />
-          {locationIds.length > 0 && onShow && (
+          {locationId && onShow && (
             <div style={{ marginTop: 10 }}>
               <button
                 type="button"
                 className="locate-button"
-                onClick={() => onShow(locationIds[0])}
+                onClick={() => onShow(locationId)}
               >
                 <MapPin size={14} /> Open in Storage Explorer
               </button>
