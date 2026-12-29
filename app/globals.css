@@ -97,3 +97,8 @@ button.item-row{background:transparent;width:100%;text-align:left;font:inherit;c
 .pack-label{font-weight:500;font-size:14px}
 .pack-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
 .star-on{color:#d48806}
+
+.item-row.unlocated {
+  border-color: #f8b4b4;
+  background-color: #fef2f2;
+}
