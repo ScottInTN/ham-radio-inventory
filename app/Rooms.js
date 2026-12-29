@@ -107,18 +107,41 @@ export default function Rooms({ items, focus, onOpenItem, onOpenContainer, onCha
     run(async () => check(await supabase.from("location_photos").update({ caption }).eq("id", photo.id)));
 
   function removePhoto(photo) {
-    if (!window.confirm("Remove this photo and the areas drawn on it?")) return;
+    if (!window.confirm("Remove this photo and all areas drawn on it?")) return;
     run(async () => {
       check(await supabase.storage.from(BUCKET).remove([photo.storage_path]));
       check(await supabase.from("location_photos").delete().eq("id", photo.id));
     });
   }
 
+  function renameArea() {
+    if (!area) return;
+    const name = window.prompt("Rename shelf / area", area.name)?.trim();
+    if (!name || name === area.name) return;
+    run(async () => {
+      check(await supabase.from("storage_locations").update({ name }).eq("id", area.id));
+      check(await supabase.from("photo_hotspots").update({ label: name }).eq("storage_location_id", area.id));
+    });
+  }
+
   function removeArea() {
     if (!area) return;
-    if (!window.confirm(`Delete "${area.name}"? Items stay in your catalog.`)) return;
+    if (!window.confirm(`Delete just the "${area.name}" area? The photo and other areas will stay.`)) return;
     run(async () => {
-      check(await supabase.from("storage_locations").delete().eq("id", area.id));
+      // Remove only the hotspot box(es) for this specific area
+      check(
+        await supabase
+          .from("photo_hotspots")
+          .delete()
+          .eq("storage_location_id", area.id)
+      );
+      // Remove only this storage_location row (items stay in your catalog)
+      check(
+        await supabase
+          .from("storage_locations")
+          .delete()
+          .eq("id", area.id)
+      );
       setAreaId(null);
     });
   }
@@ -209,7 +232,7 @@ export default function Rooms({ items, focus, onOpenItem, onOpenContainer, onCha
           <div className="room-toolbar" style={{ marginTop: 14 }}>
             <h2 style={{ margin: 0 }}>{room.name}</h2>
             <div className="room-actions">
-              <button type="button" className="text-button" onClick={renameRoom}>Rename</button>
+              <button type="button" className="text-button" onClick={renameRoom}>Rename room</button>
               <button type="button" className="text-button danger-text" onClick={removeRoom}>
                 <Trash2 size={14} /> Delete room
               </button>
@@ -279,7 +302,7 @@ export default function Rooms({ items, focus, onOpenItem, onOpenContainer, onCha
                       <button type="button" onClick={() => setMarking(marking === photo.id ? null : photo.id)}>
                         {marking === photo.id ? "Cancel" : "Mark area"}
                       </button>
-                      <button type="button" onClick={() => removePhoto(photo)}>Remove</button>
+                      <button type="button" onClick={() => removePhoto(photo)}>Remove photo</button>
                     </figcaption>
                     <input
                       className="caption-input"
@@ -303,7 +326,17 @@ export default function Rooms({ items, focus, onOpenItem, onOpenContainer, onCha
 
           {area && (
             <section className="area-panel">
-              <h2>{area.name}</h2>
+              <div className="room-toolbar" style={{ marginBottom: 8 }}>
+                <h2 style={{ margin: 0 }}>{area.name}</h2>
+                <div className="room-actions">
+                  <button type="button" className="text-button" onClick={renameArea}>
+                    Rename area
+                  </button>
+                  <button type="button" className="text-button danger-text" onClick={removeArea}>
+                    <Trash2 size={14} /> Delete area
+                  </button>
+                </div>
+              </div>
 
               {area.containers?.length > 0 && (
                 <>
@@ -343,9 +376,6 @@ export default function Rooms({ items, focus, onOpenItem, onOpenContainer, onCha
                   </button>
                 );
               })}
-              <button type="button" className="text-button danger-text" onClick={removeArea}>
-                Delete this area
-              </button>
             </section>
           )}
         </>
