@@ -108,6 +108,8 @@ button.item-row{background:transparent;width:100%;text-align:left;font:inherit;c
 }
 
 .item-row {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
   border-radius: 10px;
 }
 
