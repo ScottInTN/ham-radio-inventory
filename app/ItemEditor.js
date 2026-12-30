@@ -14,7 +14,9 @@ export default function ItemEditor({ item, allItems = [], categories, onClose, o
   const [serialNumber, setSerialNumber] = useState(item.serial_number || "");
   const [quantity, setQuantity] = useState(item.quantity ?? 1);
   const [condition, setCondition] = useState(item.condition === "Not working" ? "Not working" : "Working");
-  const [value, setValue] = useState(item.specifications?._value ?? "");
+  const [value, setValue] = useState(() =>
+    String(item.specifications?._value ?? "").replace(/^\$/, "")
+  );
   const [needsText, setNeedsText] = useState(
     Array.isArray(item.specifications?._needs) ? item.specifications._needs.join(", ") : ""
   );
@@ -168,7 +170,9 @@ export default function ItemEditor({ item, allItems = [], categories, onClose, o
         .map((s) => s.trim())
         .filter(Boolean);
       if (needsList.length > 0) nextSpecs._needs = needsList;
-      if (value.trim() !== "") nextSpecs._value = value.trim();
+
+      const cleanVal = value.trim().replace(/^\$/, "");
+      if (cleanVal !== "") nextSpecs._value = `$${cleanVal}`;
 
       check(
         await supabase
@@ -296,11 +300,26 @@ export default function ItemEditor({ item, allItems = [], categories, onClose, o
 
         <label>
           Value
-          <input
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder="Optional (e.g. $125.00)"
-          />
+          <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+            <span
+              style={{
+                position: "absolute",
+                left: 12,
+                color: "var(--muted, #6b7280)",
+                pointerEvents: "none",
+              }}
+            >
+              $
+            </span>
+            <input
+              type="text"
+              inputMode="decimal"
+              style={{ paddingLeft: 24, width: "100%" }}
+              value={value}
+              onChange={(e) => setValue(e.target.value.replace(/^\$/, ""))}
+              placeholder="Optional (e.g. 125.00)"
+            />
+          </div>
         </label>
 
         <label>
