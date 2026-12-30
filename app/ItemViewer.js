@@ -1,20 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Edit2, Grid2X2, MapPin, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Edit2, MapPin, X } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { BUCKET, check } from "../lib/photos";
 
 export default function ItemViewer({ item, onClose, onEdit, onShow }) {
   const [photos, setPhotos] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState("swipe");
-  const [status, setStatus] = useState("");
-  const galleryRef = useRef(null);
+  const [activePhoto, setActivePhoto] = useState(0);
+
+  const needs = Array.isArray(item.specifications?._needs)
+    ? item.specifications._needs
+    : [];
+  const value = item.specifications?._value || "";
+  const specs = Object.entries(item.specifications || {}).filter(
+    ([k]) => k !== "_needs" && k !== "_value"
+  );
 
   useEffect(() => {
-    let active = true;
-    async function load() {
+    async function loadPhotos() {
       try {
         const rows = check(
           await supabase
@@ -25,165 +29,212 @@ export default function ItemViewer({ item, onClose, onEdit, onShow }) {
             .order("sort_order", { ascending: true })
             .order("created_at", { ascending: true })
         );
-        const links = rows.length
-          ? check(
-              await supabase.storage
-                .from(BUCKET)
-                .createSignedUrls(rows.map((r) => r.storage_path), 3600)
+        if (!rows.length) return setPhotos([]);
+        const links = check(
+          await supabase.storage
+            .from(BUCKET)
+            .createSignedUrls(
+              rows.map((r) => r.storage_path),
+              3600
             )
-          : [];
-        if (active) {
-          setPhotos(rows.map((r, i) => ({ ...r, url: links[i]?.signedUrl })));
-        }
+        );
+        setPhotos(rows.map((r, i) => ({ ...r, url: links[i]?.signedUrl })));
       } catch (e) {
-        if (active) setStatus(`Could not load photos: ${e.message}`);
-      } finally {
-        if (active) setLoading(false);
+        console.error("Could not load photos:", e);
       }
     }
-    load();
-    return () => { active = false; };
+    loadPhotos();
   }, [item.id]);
 
-  const scrollGallery = (dir) => {
-    const el = galleryRef.current;
-    if (el) el.scrollBy({ left: dir * el.clientWidth, behavior: "smooth" });
-  };
-
-  const specEntries = Object.entries(item.specifications || {}).filter(([k]) => k !== "_needs");
-  const itemNeeds = Array.isArray(item.specifications?._needs)
-    ? item.specifications._needs
-    : [];
-  const locations = (item.item_locations || []).filter(
-    (l) => l.storage_locations?.name || l.containers?.name
-  );
+  const currentPhoto = photos[activePhoto];
 
   return (
     <div
       className="modal-backdrop"
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="modal editor viewer-modal">
+      <div className="modal viewer">
         <div className="modal-header">
           <div>
             <p className="eyebrow">{item.category}</p>
             <h2>{item.name}</h2>
           </div>
-          <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
-            <X size={20} />
-          </button>
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => onEdit(item)}
+            >
+              <Edit2 size={15} /> Edit
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Close"
+              onClick={onClose}
+            >
+              <X size={20} />
+            </button>
+          </div>
         </div>
 
-        {loading ? (
-          <p className="subheading">Loading photos…</p>
-        ) : status ? (
-          <p className="form-error" role="alert">{status}</p>
-        ) : photos.length === 0 ? (
-          <p className="subheading">No photos yet for this item.</p>
-        ) : (
-          <>
+        {photos.length > 0 && (
+          <div style={{ marginBottom: 16 }}>
+            <div className="viewer-photo-stage">
+              <img
+                src={currentPhoto?.url}
+                alt={currentPhoto?.caption || item.name}
+                style={{
+                  width: "100%",
+                  maxHeight: 320,
+                  objectFit: "contain",
+                  borderRadius: 10,
+                  background: "#f3f4f6",
+                }}
+              />
+              {currentPhoto?.caption && (
+                <p className="subheading" style={{ marginTop: 6, textAlign: "center" }}>
+                  {currentPhoto.caption}
+                </p>
+              )}
+            </div>
             {photos.length > 1 && (
-              <div className="gallery-nav">
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => setViewMode(viewMode === "gallery" ? "swipe" : "gallery")}
-                >
-                  <Grid2X2 size={15} />{" "}
-                  {viewMode === "gallery" ? "Swipe view" : `Gallery (${photos.length})`}
-                </button>
-                {viewMode === "swipe" && (
-                  <>
-                    <button type="button" className="secondary-button" onClick={() => scrollGallery(-1)}>
-                      <ChevronLeft size={16} /> Prev
-                    </button>
-                    <button type="button" className="secondary-button" onClick={() => scrollGallery(1)}>
-                      Next <ChevronRight size={16} />
-                    </button>
-                  </>
-                )}
+              <div style={{ display: "flex", gap: 8, marginTop: 8, overflowX: "auto" }}>
+                {photos.map((p, idx) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setActivePhoto(idx)}
+                    style={{
+                      padding: 0,
+                      border: idx === activePhoto ? "2px solid #2563eb" : "1px solid #e5e7eb",
+                      borderRadius: 6,
+                      overflow: "hidden",
+                      cursor: "pointer",
+                      background: "none",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <img
+                      src={p.url}
+                      alt=""
+                      style={{ width: 56, height: 56, objectFit: "cover", display: "block" }}
+                    />
+                  </button>
+                ))}
               </div>
             )}
-
-            <div
-              className={viewMode === "gallery" ? "item-photo-grid" : "gallery"}
-              ref={galleryRef}
-            >
-              {photos.map((photo, i) => (
-                <figure key={photo.id}>
-                  <img src={photo.url} alt={photo.caption || `${item.name}, photo ${i + 1}`} />
-                  <figcaption className="photo-controls">
-                    <span>{i + 1} of {photos.length}</span>
-                    {photo.is_primary && <span className="badge-main">Main</span>}
-                  </figcaption>
-                  {photo.caption && <p className="photo-caption-text">{photo.caption}</p>}
-                </figure>
-              ))}
-            </div>
-          </>
+          </div>
         )}
 
-        <div className="viewer-details">
-          <div className="viewer-status-row">
-            <span className={`status-pill ${item.condition === "Not working" ? "broken" : "working"}`}>
-              {item.condition === "Not working" ? "Not working" : "Working"}
+        <div style={{ marginBottom: 12 }}>
+          <span
+            className={`status-pill ${
+              item.condition === "Not working" ? "broken" : "working"
+            }`}
+          >
+            {item.condition === "Not working" ? "Not working" : "Working"}
+          </span>
+        </div>
+
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "8px 18px",
+            marginBottom: 14,
+            fontSize: 15,
+          }}
+        >
+          {item.manufacturer && (
+            <span>
+              <strong>Make:</strong> {item.manufacturer}
             </span>
-            {itemNeeds.map((need) => (
-              <span key={need} className="need-pill">Needs: {need}</span>
-            ))}
-          </div>
-
-          {(item.manufacturer || item.model || item.serial_number || item.quantity > 1) && (
-            <div className="viewer-meta">
-              {item.manufacturer && <span><strong>Make:</strong> {item.manufacturer}</span>}
-              {item.model && <span><strong>Model:</strong> {item.model}</span>}
-              {item.serial_number && <span><strong>Serial:</strong> {item.serial_number}</span>}
-              {item.quantity > 1 && <span><strong>Qty:</strong> {item.quantity}</span>}
-            </div>
           )}
-
-          {item.notes && <p className="viewer-notes">{item.notes}</p>}
-
-          {specEntries.length > 0 && (
-            <div className="viewer-specs">
-              <strong>Specifications</strong>
-              <ul>
-                {specEntries.map(([k, v]) => (
-                  <li key={k}><span>{k}:</span> {String(v)}</li>
-                ))}
-              </ul>
-            </div>
+          {item.model && (
+            <span>
+              <strong>Model:</strong> {item.model}
+            </span>
           )}
-
-          {locations.length > 0 && (
-            <div className="viewer-locations">
-              <strong>Stored in</strong>
-              <div className="chips" style={{ margin: "8px 0 0" }}>
-                {locations.map((loc) => {
-                  const box = loc.containers?.name;
-                  const shelf = loc.storage_locations?.name;
-                  const label = box && shelf ? `${box} (on ${shelf})` : box || shelf;
-                  return (
-                    <button
-                      key={`${loc.storage_location_id || "none"}-${loc.container_id || "none"}`}
-                      type="button"
-                      className="locate-button"
-                      onClick={() => loc.storage_location_id && onShow(loc.storage_location_id)}
-                    >
-                      <MapPin size={14} /> {label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+          {item.serial_number && (
+            <span>
+              <strong>Serial:</strong> {item.serial_number}
+            </span>
+          )}
+          {value && (
+            <span>
+              <strong>Value:</strong> {value}
+            </span>
+          )}
+          {item.quantity > 1 && (
+            <span>
+              <strong>Qty:</strong> {item.quantity}
+            </span>
           )}
         </div>
 
-        <div className="modal-actions split-actions">
-          <button type="button" className="secondary-button" onClick={onClose}>Close</button>
-          <button type="button" className="primary-button" onClick={() => onEdit(item)}>
-            <Edit2 size={15} /> Edit item
-          </button>
+        {needs.length > 0 && (
+          <div style={{ marginBottom: 14 }}>
+            <strong>Needs:</strong> {needs.join(", ")}
+          </div>
+        )}
+
+        {(item.notes || item.description) && (
+          <p style={{ whiteSpace: "pre-wrap", marginBottom: 16 }}>
+            {item.notes || item.description}
+          </p>
+        )}
+
+        {specs.length > 0 && (
+          <div style={{ marginBottom: 16 }}>
+            <h3 style={{ marginBottom: 6 }}>Specifications</h3>
+            <ul style={{ margin: 0, paddingLeft: 18 }}>
+              {specs.map(([k, v]) => (
+                <li key={k}>
+                  <strong>{k}:</strong> {String(v)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div>
+          <h3 style={{ marginBottom: 6 }}>Stored in</h3>
+          {item.item_locations?.length > 0 ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {item.item_locations.map((loc, idx) => {
+                const container = loc.containers?.name;
+                const shelf = loc.storage_locations?.name;
+                const label =
+                  container && shelf
+                    ? `${container} (on ${shelf})`
+                    : container || shelf || "Assigned location";
+                return (
+                  <div
+                    key={idx}
+                    style={{ display: "flex", alignItems: "center", gap: 10 }}
+                  >
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                      <MapPin size={15} /> {label}
+                    </span>
+                    {loc.storage_location_id && onShow && (
+                      <button
+                        type="button"
+                        className="locate-button"
+                        onClick={() => onShow(loc.storage_location_id)}
+                      >
+                        <MapPin size={14} /> Locate
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="subheading">Location not assigned</p>
+          )}
         </div>
       </div>
     </div>
