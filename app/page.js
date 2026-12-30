@@ -116,6 +116,10 @@ function Inventory() {
       }
       if (!q) return true;
       const locs = (item.item_locations || []).map(formatLocation).join(" ");
+      const specsText = Object.entries(item.specifications || {})
+        .filter(([k]) => k !== "_needs")
+        .map(([k, v]) => `${k} ${v}`)
+        .join(" ");
       return [
         item.name,
         item.category,
@@ -126,6 +130,7 @@ function Inventory() {
         item.condition,
         locs,
         itemNeeds.join(" "),
+        specsText,
       ].some((value) => (value || "").toLowerCase().includes(q));
     });
   }, [items, search, statusFilter, needFilter]);
@@ -310,7 +315,7 @@ function Inventory() {
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search equipment, model, serial, needs, notes, container, or location..."
+                  placeholder="Search equipment, model, serial, specs, needs, notes, container, or location..."
                 />
                 {search && <button className="clear-search" onClick={() => setSearch("")}><X size={17} /></button>}
                 <span className="search-shortcut">SEARCH</span>
