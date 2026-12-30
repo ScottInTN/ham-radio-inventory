@@ -6,7 +6,7 @@ import LocationPicker from "./LocationPicker";
 import { supabase } from "../lib/supabase";
 import { BUCKET, check, uploadPhoto } from "../lib/photos";
 
-export default function ItemEditor({ item, categories, onClose, onSaved, onShow }) {
+export default function ItemEditor({ item, allItems = [], categories, onClose, onSaved, onShow }) {
   const [name, setName] = useState(item.name || "");
   const [category, setCategory] = useState(item.category || "Ham Radios");
   const [manufacturer, setManufacturer] = useState(item.manufacturer || "");
@@ -32,6 +32,32 @@ export default function ItemEditor({ item, categories, onClose, onSaved, onShow 
   const [photos, setPhotos] = useState([]);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
+
+  // Build predictive suggestions from previously saved specs
+  const { specKeys, specValuesByKey } = (() => {
+    const keys = new Set();
+    const byKey = {};
+    allItems.forEach((it) => {
+      Object.entries(it.specifications || {}).forEach(([k, v]) => {
+        if (k === "_needs") return;
+        const cleanKey = k.trim();
+        const cleanVal = String(v).trim();
+        if (!cleanKey) return;
+        keys.add(cleanKey);
+        const lower = cleanKey.toLowerCase();
+        if (!byKey[lower]) byKey[lower] = new Set();
+        if (cleanVal) byKey[lower].add(cleanVal);
+      });
+    });
+    const valuesMap = {};
+    Object.entries(byKey).forEach(([lower, set]) => {
+      valuesMap[lower] = [...set].sort((a, b) => a.localeCompare(b));
+    });
+    return {
+      specKeys: [...keys].sort((a, b) => a.localeCompare(b)),
+      specValuesByKey: valuesMap,
+    };
+  })();
 
   async function loadPhotos() {
     try {
@@ -281,7 +307,7 @@ export default function ItemEditor({ item, categories, onClose, onSaved, onShow 
                 setContainerId(null);
               } else {
                 setLocationId(id);
-                setContainerId(null); // moving to a shelf directly clears any old container
+                setContainerId(null);
               }
             }}
           />
@@ -336,34 +362,51 @@ export default function ItemEditor({ item, categories, onClose, onSaved, onShow 
 
         <fieldset style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 12, marginTop: 14 }}>
           <legend>Specifications</legend>
-          {specs.map((row, idx) => (
-            <div key={idx} className="form-two" style={{ marginBottom: 8, alignItems: "center" }}>
-              <input
-                placeholder="Label (e.g. Frequency)"
-                value={row.key}
-                onChange={(e) =>
-                  setSpecs((s) => s.map((r, i) => (i === idx ? { ...r, key: e.target.value } : r)))
-                }
-              />
-              <div style={{ display: "flex", gap: 6 }}>
+          <datalist id="spec-keys-list">
+            {specKeys.map((k) => (
+              <option key={k} value={k} />
+            ))}
+          </datalist>
+
+          {specs.map((row, idx) => {
+            const valueOptions = specValuesByKey[row.key.trim().toLowerCase()] || [];
+            const valListId = `spec-values-${idx}`;
+            return (
+              <div key={idx} className="form-two" style={{ marginBottom: 8, alignItems: "center" }}>
                 <input
-                  style={{ flex: 1 }}
-                  placeholder="Value (e.g. 144/440 MHz)"
-                  value={row.value}
+                  list="spec-keys-list"
+                  placeholder="Label (e.g. Color)"
+                  value={row.key}
                   onChange={(e) =>
-                    setSpecs((s) => s.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)))
+                    setSpecs((s) => s.map((r, i) => (i === idx ? { ...r, key: e.target.value } : r)))
                   }
                 />
-                <button
-                  type="button"
-                  className="icon-button danger-text"
-                  onClick={() => setSpecs((s) => s.filter((_, i) => i !== idx))}
-                >
-                  <Trash2 size={15} />
-                </button>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <input
+                    list={valListId}
+                    style={{ flex: 1 }}
+                    placeholder="Value (e.g. PETG)"
+                    value={row.value}
+                    onChange={(e) =>
+                      setSpecs((s) => s.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)))
+                    }
+                  />
+                  <datalist id={valListId}>
+                    {valueOptions.map((val) => (
+                      <option key={val} value={val} />
+                    ))}
+                  </datalist>
+                  <button
+                    type="button"
+                    className="icon-button danger-text"
+                    onClick={() => setSpecs((s) => s.filter((_, i) => i !== idx))}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
           <button
             type="button"
             className="text-button"
