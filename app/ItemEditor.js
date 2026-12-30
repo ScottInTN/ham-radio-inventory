@@ -14,13 +14,14 @@ export default function ItemEditor({ item, allItems = [], categories, onClose, o
   const [serialNumber, setSerialNumber] = useState(item.serial_number || "");
   const [quantity, setQuantity] = useState(item.quantity ?? 1);
   const [condition, setCondition] = useState(item.condition === "Not working" ? "Not working" : "Working");
+  const [value, setValue] = useState(item.specifications?._value ?? "");
   const [needsText, setNeedsText] = useState(
     Array.isArray(item.specifications?._needs) ? item.specifications._needs.join(", ") : ""
   );
   const [notes, setNotes] = useState(item.notes || item.description || "");
   const [specs, setSpecs] = useState(() =>
     Object.entries(item.specifications || {})
-      .filter(([k]) => k !== "_needs")
+      .filter(([k]) => k !== "_needs" && k !== "_value")
       .map(([k, v]) => ({ key: k, value: String(v) }))
   );
 
@@ -39,7 +40,7 @@ export default function ItemEditor({ item, allItems = [], categories, onClose, o
     const byKey = {};
     allItems.forEach((it) => {
       Object.entries(it.specifications || {}).forEach(([k, v]) => {
-        if (k === "_needs") return;
+        if (k === "_needs" || k === "_value") return;
         const cleanKey = k.trim();
         const cleanVal = String(v).trim();
         if (!cleanKey) return;
@@ -158,15 +159,16 @@ export default function ItemEditor({ item, allItems = [], categories, onClose, o
       );
 
       const nextSpecs = {};
-      specs.forEach(({ key, value }) => {
+      specs.forEach(({ key, value: specVal }) => {
         const k = key.trim();
-        if (k && k !== "_needs") nextSpecs[k] = value.trim();
+        if (k && k !== "_needs" && k !== "_value") nextSpecs[k] = specVal.trim();
       });
       const needsList = needsText
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean);
       if (needsList.length > 0) nextSpecs._needs = needsList;
+      if (value.trim() !== "") nextSpecs._value = value.trim();
 
       check(
         await supabase
@@ -291,6 +293,15 @@ export default function ItemEditor({ item, allItems = [], categories, onClose, o
             />
           </label>
         </div>
+
+        <label>
+          Value
+          <input
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder="Optional (e.g. $125.00)"
+          />
+        </label>
 
         <label>
           Notes
