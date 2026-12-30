@@ -135,6 +135,20 @@ function Inventory() {
     });
   }, [items, search, statusFilter, needFilter]);
 
+  const groupedByNeed = useMemo(() => {
+    if (statusFilter !== "needs" || needFilter) return [];
+    const groups = {};
+    filteredItems.forEach((item) => {
+      getNeeds(item).forEach((raw) => {
+        const key = raw.trim();
+        if (!key) return;
+        if (!groups[key]) groups[key] = [];
+        groups[key].push(item);
+      });
+    });
+    return Object.entries(groups).sort((a, b) => b[1].length - a[1].length);
+  }, [filteredItems, statusFilter, needFilter]);
+
   async function addItem(event) {
     event.preventDefault();
     if (!form.name.trim() || saving) return;
@@ -175,6 +189,49 @@ function Inventory() {
   };
 
   const totalByCategory = (category) => items.filter((item) => item.category === category).length;
+
+  const renderItemRow = (item) => {
+    const firstLoc = item.item_locations?.[0]?.storage_location_id;
+    const itemNeeds = getNeeds(item);
+    const isUnlocated = !item.item_locations?.some(
+      (l) => l.storage_location_id || l.container_id
+    );
+    return (
+      <div
+        className={`item-row ${isUnlocated ? "unlocated" : ""}`}
+        key={item.id}
+      >
+        <button type="button" className="item-row-main" onClick={() => setViewing(item)}>
+          <div className="item-placeholder">
+            {thumbFor(item) ? <img src={thumbFor(item)} alt="" /> : <RadioTower size={22} />}
+          </div>
+          <div className="item-main">
+            <strong>
+              {item.name}{" "}
+              <span className={`status-pill ${item.condition === "Not working" ? "broken" : "working"}`}>
+                {item.condition === "Not working" ? "Not working" : "Working"}
+              </span>
+            </strong>
+            <span>
+              {item.manufacturer} {item.model}
+              {itemNeeds.length > 0 && ` · Needs: ${itemNeeds.join(", ")}`}
+            </span>
+          </div>
+          <span className="item-category">{item.category}</span>
+          <span className="item-location">
+            <MapPin size={14} />{" "}
+            {item.item_locations?.map(formatLocation).filter(Boolean).join(", ") ||
+              "Location not assigned"}
+          </span>
+        </button>
+        {firstLoc && (
+          <button type="button" className="locate-button" onClick={() => locate(firstLoc)}>
+            <MapPin size={14} /> Locate
+          </button>
+        )}
+      </div>
+    );
+  };
 
   return (
     <main className="app-shell">
@@ -322,36 +379,52 @@ function Inventory() {
               </div>
 
               {activeNav === "Equipment" && (
-                <div className="chips" style={{ margin: "12px 0" }}>
-                  {[
-                    { id: "all", label: "All" },
-                    { id: "working", label: "Working" },
-                    { id: "broken", label: "Not working" },
-                    { id: "needs", label: "Needs parts" },
-                  ].map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      className={statusFilter === tab.id && !needFilter ? "on" : ""}
-                      onClick={() => { setStatusFilter(tab.id); setNeedFilter(""); }}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                  {allNeeds.map(([label, count]) => (
-                    <button
-                      key={label}
-                      type="button"
-                      className={needFilter === label ? "on" : ""}
-                      onClick={() => {
-                        setNeedFilter(needFilter === label ? "" : label);
-                        setStatusFilter("all");
-                      }}
-                    >
-                      Needs: {label} ({count})
-                    </button>
-                  ))}
-                </div>
+                <>
+                  <div className="chips" style={{ margin: "12px 0" }}>
+                    {[
+                      { id: "all", label: "All" },
+                      { id: "working", label: "Working" },
+                      { id: "broken", label: "Not working" },
+                      { id: "needs", label: "Needs parts" },
+                    ].map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        className={statusFilter === tab.id ? "on" : ""}
+                        onClick={() => {
+                          setStatusFilter(tab.id);
+                          setNeedFilter("");
+                        }}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {statusFilter === "needs" && allNeeds.length > 0 && (
+                    <div className="chips" style={{ margin: "0 0 12px" }}>
+                      <button
+                        type="button"
+                        className={!needFilter ? "on" : ""}
+                        onClick={() => setNeedFilter("")}
+                      >
+                        All needed parts ({allNeeds.length})
+                      </button>
+                      {allNeeds.map(([label, count]) => (
+                        <button
+                          key={label}
+                          type="button"
+                          className={needFilter === label ? "on" : ""}
+                          onClick={() =>
+                            setNeedFilter(needFilter === label ? "" : label)
+                          }
+                        >
+                          {label} ({count})
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
 
               {activeNav === "Dashboard" && (
@@ -416,50 +489,25 @@ function Inventory() {
                         <Plus size={17} /> Add your first item
                       </button>
                     </div>
+                  ) : statusFilter === "needs" && !needFilter ? (
+                    <div style={{ display: "grid", gap: 22 }}>
+                      {groupedByNeed.map(([part, groupItems]) => (
+                        <section key={part}>
+                          <div className="section-heading" style={{ marginBottom: 8 }}>
+                            <div>
+                              <h3 style={{ margin: 0 }}>{part}</h3>
+                              <p>{groupItems.length} {groupItems.length === 1 ? "item" : "items"}</p>
+                            </div>
+                          </div>
+                          <div className="item-list">
+                            {groupItems.map(renderItemRow)}
+                          </div>
+                        </section>
+                      ))}
+                    </div>
                   ) : (
                     <div className="item-list">
-                      {filteredItems.map((item) => {
-                        const firstLoc = item.item_locations?.[0]?.storage_location_id;
-                        const itemNeeds = getNeeds(item);
-                        const isUnlocated = !item.item_locations?.some(
-                          (l) => l.storage_location_id || l.container_id
-                        );
-                        return (
-                          <div
-                            className={`item-row ${isUnlocated ? "unlocated" : ""}`}
-                            key={item.id}
-                          >
-                            <button type="button" className="item-row-main" onClick={() => setViewing(item)}>
-                              <div className="item-placeholder">
-                                {thumbFor(item) ? <img src={thumbFor(item)} alt="" /> : <RadioTower size={22} />}
-                              </div>
-                              <div className="item-main">
-                                <strong>
-                                  {item.name}{" "}
-                                  <span className={`status-pill ${item.condition === "Not working" ? "broken" : "working"}`}>
-                                    {item.condition === "Not working" ? "Not working" : "Working"}
-                                  </span>
-                                </strong>
-                                <span>
-                                  {item.manufacturer} {item.model}
-                                  {itemNeeds.length > 0 && ` · Needs: ${itemNeeds.join(", ")}`}
-                                </span>
-                              </div>
-                              <span className="item-category">{item.category}</span>
-                              <span className="item-location">
-                                <MapPin size={14} />{" "}
-                                {item.item_locations?.map(formatLocation).filter(Boolean).join(", ") ||
-                                  "Location not assigned"}
-                              </span>
-                            </button>
-                            {firstLoc && (
-                              <button type="button" className="locate-button" onClick={() => locate(firstLoc)}>
-                                <MapPin size={14} /> Locate
-                              </button>
-                            )}
-                          </div>
-                        );
-                      })}
+                      {filteredItems.map(renderItemRow)}
                     </div>
                   )}
                 </>
