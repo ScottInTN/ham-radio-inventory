@@ -490,6 +490,7 @@ function Inventory() {
         <ItemEditor
           key={editing.id}
           item={editing}
+          allItems={items}
           categories={categories}
           onClose={() => setEditing(null)}
           onSaved={loadItems}
