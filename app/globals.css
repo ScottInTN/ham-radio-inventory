@@ -116,3 +116,8 @@ button.item-row{background:transparent;width:100%;text-align:left;font:inherit;c
 .item-row.unlocated {
   border: 2px solid #f8b4b4;
 }
+
+.status-pill.sold {
+  background: #f3f4f6;
+  color: #374151;
+}
