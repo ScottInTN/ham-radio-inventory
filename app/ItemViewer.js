@@ -13,8 +13,9 @@ export default function ItemViewer({ item, onClose, onEdit, onShow }) {
     ? item.specifications._needs
     : [];
   const value = item.specifications?._value || "";
+  const soldInfo = item.specifications?._sold?.sold ? item.specifications._sold : null;
   const specs = Object.entries(item.specifications || {}).filter(
-    ([k]) => k !== "_needs" && k !== "_value"
+    ([k]) => k !== "_needs" && k !== "_value" && k !== "_sold"
   );
 
   useEffect(() => {
@@ -129,14 +130,32 @@ export default function ItemViewer({ item, onClose, onEdit, onShow }) {
           </div>
         )}
 
-        <div style={{ marginBottom: 12 }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
           <span
             className={`status-pill ${
-              item.condition === "Not working" ? "broken" : "working"
+              soldInfo
+                ? "sold"
+                : item.condition === "Not working"
+                ? "broken"
+                : "working"
             }`}
           >
-            {item.condition === "Not working" ? "Not working" : "Working"}
+            {soldInfo
+              ? "Sold"
+              : item.condition === "Not working"
+              ? "Not working"
+              : "Working"}
           </span>
+          {soldInfo && (soldInfo.price || soldInfo.channel) && (
+            <span style={{ fontSize: 14, color: "var(--muted, #4b5563)" }}>
+              {[
+                soldInfo.price && `Sold for ${soldInfo.price}`,
+                soldInfo.channel && `via ${soldInfo.channel}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          )}
         </div>
 
         <div
