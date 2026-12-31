@@ -219,42 +219,44 @@ export default function ItemViewer({ item, onClose, onEdit, onShow }) {
           </div>
         )}
 
-        <div>
-          <h3 style={{ marginBottom: 6 }}>Stored in</h3>
-          {item.item_locations?.length > 0 ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {item.item_locations.map((loc, idx) => {
-                const container = loc.containers?.name;
-                const shelf = loc.storage_locations?.name;
-                const label =
-                  container && shelf
-                    ? `${container} (on ${shelf})`
-                    : container || shelf || "Assigned location";
-                return (
-                  <div
-                    key={idx}
-                    style={{ display: "flex", alignItems: "center", gap: 10 }}
-                  >
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                      <MapPin size={15} /> {label}
-                    </span>
-                    {loc.storage_location_id && onShow && (
-                      <button
-                        type="button"
-                        className="locate-button"
-                        onClick={() => onShow(loc.storage_location_id)}
-                      >
-                        <MapPin size={14} /> Locate
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="subheading">Location not assigned</p>
-          )}
-        </div>
+        {!soldInfo && (
+          <div>
+            <h3 style={{ marginBottom: 6 }}>Stored in</h3>
+            {item.item_locations?.length > 0 ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {item.item_locations.map((loc, idx) => {
+                  const container = loc.containers?.name;
+                  const shelf = loc.storage_locations?.name;
+                  const label =
+                    container && shelf
+                      ? `${container} (on ${shelf})`
+                      : container || shelf || "Assigned location";
+                  return (
+                    <div
+                      key={idx}
+                      style={{ display: "flex", alignItems: "center", gap: 10 }}
+                    >
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <MapPin size={15} /> {label}
+                      </span>
+                      {loc.storage_location_id && onShow && (
+                        <button
+                          type="button"
+                          className="locate-button"
+                          onClick={() => onShow(loc.storage_location_id)}
+                        >
+                          <MapPin size={14} /> Locate
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="subheading">Location not assigned</p>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
