@@ -36,6 +36,21 @@ const navigation = [
 const toItem = (row) => ({ ...row, category: row.categories?.name || "Other", notes: row.description });
 const getNeeds = (item) =>
   Array.isArray(item.specifications?._needs) ? item.specifications._needs : [];
+
+const parseValue = (item) => {
+  const raw = String(item.specifications?._value ?? "").replace(/[$,\s]/g, "");
+  const num = parseFloat(raw);
+  return Number.isFinite(num) ? num : 0;
+};
+
+const formatCurrency = (amount) =>
+  amount.toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: amount % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+
 const formatLocation = (loc) => {
   const container = loc.containers?.name;
   const shelf = loc.storage_locations?.name;
@@ -148,6 +163,16 @@ function Inventory() {
     });
     return Object.entries(groups).sort((a, b) => b[1].length - a[1].length);
   }, [filteredItems, statusFilter, needFilter]);
+
+  const filteredTotalValue = useMemo(
+    () => filteredItems.reduce((sum, item) => sum + parseValue(item), 0),
+    [filteredItems]
+  );
+
+  const valueByCategory = (category) =>
+    items
+      .filter((item) => item.category === category)
+      .reduce((sum, item) => sum + parseValue(item), 0);
 
   async function addItem(event) {
     event.preventDefault();
@@ -451,7 +476,10 @@ function Inventory() {
                       >
                         <span className={`category-tile-icon ${color}`}><Icon size={21} /></span>
                         <span className="category-card-name">{name}</span>
-                        <span className="category-card-count">{totalByCategory(name)} items</span>
+                        <span className="category-card-count">
+                          {totalByCategory(name)} items
+                          {valueByCategory(name) > 0 && ` · ${formatCurrency(valueByCategory(name))}`}
+                        </span>
                         <ChevronRight size={16} className="card-chevron" />
                       </button>
                     ))}
@@ -472,6 +500,7 @@ function Inventory() {
                         {search || statusFilter !== "all" || needFilter
                           ? `${filteredItems.length} matching items`
                           : "Click an item to view photos, or tap Locate to highlight it."}
+                        {filteredTotalValue > 0 && ` · Total value: ${formatCurrency(filteredTotalValue)}`}
                       </p>
                     </div>
                   </div>
