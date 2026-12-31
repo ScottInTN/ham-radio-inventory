@@ -248,22 +248,19 @@ function Inventory() {
           </div>
           <div className="item-main">
             <strong>
-              {item.name}{" "}
-              <span
-                className={`status-pill ${
-                  soldInfo
-                    ? "sold"
-                    : item.condition === "Not working"
-                    ? "broken"
-                    : "working"
-                }`}
-              >
-                {soldInfo
-                  ? "Sold"
-                  : item.condition === "Not working"
-                  ? "Not working"
-                  : "Working"}
-              </span>
+              {item.name}
+              {!soldInfo && (
+                <>
+                  {" "}
+                  <span
+                    className={`status-pill ${
+                      item.condition === "Not working" ? "broken" : "working"
+                    }`}
+                  >
+                    {item.condition === "Not working" ? "Not working" : "Working"}
+                  </span>
+                </>
+              )}
             </strong>
             <span>
               {soldInfo ? (
