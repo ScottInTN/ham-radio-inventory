@@ -7,10 +7,11 @@ import ItemEditor from "./ItemEditor";
 import ItemViewer from "./ItemViewer";
 import PackingLists from "./PackingLists";
 import Rooms from "./Rooms";
+import TodoList from "./TodoList";
 import { supabase } from "../lib/supabase";
 import {
   Archive, Boxes, Camera, CheckSquare, ChevronDown, ChevronRight,
-  Grid2X2, LayoutDashboard, MapPin, Plus, RadioTower, Search,
+  Grid2X2, LayoutDashboard, ListTodo, MapPin, Plus, RadioTower, Search,
   Settings, SlidersHorizontal, Wrench, X,
 } from "lucide-react";
 
@@ -31,6 +32,7 @@ const navigation = [
   { label: "Storage Explorer", icon: MapPin },
   { label: "Containers", icon: Boxes },
   { label: "Packing Lists", icon: CheckSquare },
+  { label: "To Do", icon: ListTodo },
 ];
 
 const toItem = (row) => ({ ...row, category: row.categories?.name || "Other", notes: row.description });
@@ -340,6 +342,8 @@ function Inventory() {
                   ? "Open a container to see inside photos, label what's in it, and locate its shelf."
                   : activeNav === "Packing Lists"
                   ? "Build reusable checklists, highlight priority gear, and locate items to pack."
+                  : activeNav === "To Do"
+                  ? "Keep a running list of projects and ideas you want to work on."
                   : activeNav === "Settings"
                   ? "Account and workspace overview."
                   : "Browse, search, filter by parts needed, and locate items."}
@@ -376,6 +380,8 @@ function Inventory() {
               onOpenItem={setViewing}
               onLocate={locate}
             />
+          ) : activeNav === "To Do" ? (
+            <TodoList />
           ) : activeNav === "Settings" ? (
             <div className="panel-card">
               <h2>Workspace details</h2>
