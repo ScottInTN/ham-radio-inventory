@@ -216,9 +216,9 @@ export default function ItemEditor({ item, allItems = [], categories, onClose, o
           .eq("id", item.id)
       );
 
-      // Enforce a single location per item
+      // Enforce a single location per item (and clear it if sold)
       check(await supabase.from("item_locations").delete().eq("item_id", item.id));
-      if (locationId) {
+      if (!sold && locationId) {
         check(
           await supabase.from("item_locations").insert({
             item_id: item.id,
@@ -408,32 +408,34 @@ export default function ItemEditor({ item, allItems = [], categories, onClose, o
           <textarea rows="3" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
 
-        <fieldset style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 12, marginTop: 12 }}>
-          <legend>Stored in (tap a box on the photo)</legend>
-          <LocationPicker
-            selectedIds={locationId ? [locationId] : []}
-            onToggle={(id) => {
-              if (locationId === id) {
-                setLocationId(null);
-                setContainerId(null);
-              } else {
-                setLocationId(id);
-                setContainerId(null);
-              }
-            }}
-          />
-          {locationId && onShow && (
-            <div style={{ marginTop: 10 }}>
-              <button
-                type="button"
-                className="locate-button"
-                onClick={() => onShow(locationId)}
-              >
-                <MapPin size={14} /> Open in Storage Explorer
-              </button>
-            </div>
-          )}
-        </fieldset>
+        {!sold && (
+          <fieldset style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 12, marginTop: 12 }}>
+            <legend>Stored in (tap a box on the photo)</legend>
+            <LocationPicker
+              selectedIds={locationId ? [locationId] : []}
+              onToggle={(id) => {
+                if (locationId === id) {
+                  setLocationId(null);
+                  setContainerId(null);
+                } else {
+                  setLocationId(id);
+                  setContainerId(null);
+                }
+              }}
+            />
+            {locationId && onShow && (
+              <div style={{ marginTop: 10 }}>
+                <button
+                  type="button"
+                  className="locate-button"
+                  onClick={() => onShow(locationId)}
+                >
+                  <MapPin size={14} /> Open in Storage Explorer
+                </button>
+              </div>
+            )}
+          </fieldset>
+        )}
 
         <fieldset style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 12, marginTop: 14 }}>
           <legend>Photos ({photos.length})</legend>
