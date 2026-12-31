@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import AuthGate from "./AuthGate";
 import Containers from "./Containers";
 import ItemEditor from "./ItemEditor";
@@ -93,6 +93,7 @@ function Inventory() {
   const [viewing, setViewing] = useState(null);
   const [editing, setEditing] = useState(null);
   const [thumbs, setThumbs] = useState({});
+  const thumbsRef = useRef({});
   const [focus, setFocus] = useState(null);
   const [openContainerId, setOpenContainerId] = useState(null);
   const [roomCount, setRoomCount] = useState(0);
@@ -104,10 +105,27 @@ function Inventory() {
     setItems(data.map(toItem));
     supabase.from("rooms").select("id", { count: "exact", head: true }).then(({ count }) => setRoomCount(count || 0));
     supabase.from("containers").select("id", { count: "exact", head: true }).then(({ count }) => setContainerCount(count || 0));
+
     const paths = data.flatMap((row) => row.item_photos.filter((p) => p.is_primary).map((p) => p.storage_path));
-    if (!paths.length) return setThumbs({});
-    const links = await supabase.storage.from("inventory-photos").createSignedUrls(paths, 3600);
-    if (links.data) setThumbs(Object.fromEntries(links.data.map((link, i) => [paths[i], link.signedUrl])));
+    if (!paths.length) {
+      thumbsRef.current = {};
+      return setThumbs({});
+    }
+
+    // Only request signed URLs for primary photos not already cached in memory
+    const missingPaths = paths.filter((p) => !thumbsRef.current[p]);
+    if (!missingPaths.length) return;
+
+    const links = await supabase.storage
+      .from("inventory-photos")
+      .createSignedUrls(missingPaths, 86400); // 24 hours
+    if (links.data) {
+      const additions = Object.fromEntries(
+        links.data.map((link, i) => [missingPaths[i], link.signedUrl])
+      );
+      thumbsRef.current = { ...thumbsRef.current, ...additions };
+      setThumbs({ ...thumbsRef.current });
+    }
   }
 
   useEffect(() => { loadItems(); }, []);
