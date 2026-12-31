@@ -17,13 +17,20 @@ export default function ItemEditor({ item, allItems = [], categories, onClose, o
   const [value, setValue] = useState(() =>
     String(item.specifications?._value ?? "").replace(/^\$/, "")
   );
+  const [sold, setSold] = useState(Boolean(item.specifications?._sold?.sold));
+  const [soldPrice, setSoldPrice] = useState(() =>
+    String(item.specifications?._sold?.price ?? "").replace(/^\$/, "")
+  );
+  const [soldChannel, setSoldChannel] = useState(
+    item.specifications?._sold?.channel ?? ""
+  );
   const [needsText, setNeedsText] = useState(
     Array.isArray(item.specifications?._needs) ? item.specifications._needs.join(", ") : ""
   );
   const [notes, setNotes] = useState(item.notes || item.description || "");
   const [specs, setSpecs] = useState(() =>
     Object.entries(item.specifications || {})
-      .filter(([k]) => k !== "_needs" && k !== "_value")
+      .filter(([k]) => k !== "_needs" && k !== "_value" && k !== "_sold")
       .map(([k, v]) => ({ key: k, value: String(v) }))
   );
 
@@ -42,7 +49,7 @@ export default function ItemEditor({ item, allItems = [], categories, onClose, o
     const byKey = {};
     allItems.forEach((it) => {
       Object.entries(it.specifications || {}).forEach(([k, v]) => {
-        if (k === "_needs" || k === "_value") return;
+        if (k === "_needs" || k === "_value" || k === "_sold") return;
         const cleanKey = k.trim();
         const cleanVal = String(v).trim();
         if (!cleanKey) return;
@@ -61,6 +68,15 @@ export default function ItemEditor({ item, allItems = [], categories, onClose, o
       specValuesByKey: valuesMap,
     };
   })();
+
+  const soldChannels = [...new Set([
+    "Facebook Marketplace",
+    "Ham fest",
+    "eBay",
+    "Swap meet",
+    "Friend / Club",
+    ...allItems.map((it) => it.specifications?._sold?.channel).filter(Boolean),
+  ])].sort((a, b) => a.localeCompare(b));
 
   async function loadPhotos() {
     try {
@@ -163,7 +179,7 @@ export default function ItemEditor({ item, allItems = [], categories, onClose, o
       const nextSpecs = {};
       specs.forEach(({ key, value: specVal }) => {
         const k = key.trim();
-        if (k && k !== "_needs" && k !== "_value") nextSpecs[k] = specVal.trim();
+        if (k && k !== "_needs" && k !== "_value" && k !== "_sold") nextSpecs[k] = specVal.trim();
       });
       const needsList = needsText
         .split(",")
@@ -173,6 +189,15 @@ export default function ItemEditor({ item, allItems = [], categories, onClose, o
 
       const cleanVal = value.trim().replace(/^\$/, "");
       if (cleanVal !== "") nextSpecs._value = `$${cleanVal}`;
+
+      if (sold) {
+        const cleanSoldPrice = soldPrice.trim().replace(/^\$/, "");
+        nextSpecs._sold = {
+          sold: true,
+          ...(cleanSoldPrice ? { price: `$${cleanSoldPrice}` } : {}),
+          ...(soldChannel.trim() ? { channel: soldChannel.trim() } : {}),
+        };
+      }
 
       check(
         await supabase
@@ -322,7 +347,63 @@ export default function ItemEditor({ item, allItems = [], categories, onClose, o
           </div>
         </label>
 
-        <label>
+        <fieldset style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 12, marginTop: 12 }}>
+          <legend>Sale status</legend>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, margin: 0, cursor: "pointer" }}>
+            <input
+              type="checkbox"
+              checked={sold}
+              onChange={(e) => setSold(e.target.checked)}
+              style={{ width: "auto" }}
+            />
+            <span>Mark as sold (moves this item to the Sold tab)</span>
+          </label>
+
+          {sold && (
+            <div className="form-two" style={{ marginTop: 12 }}>
+              <label style={{ margin: 0 }}>
+                Sold for
+                <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                  <span
+                    style={{
+                      position: "absolute",
+                      left: 12,
+                      color: "var(--muted, #6b7280)",
+                      pointerEvents: "none",
+                    }}
+                  >
+                    $
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    style={{ paddingLeft: 24, width: "100%" }}
+                    value={soldPrice}
+                    onChange={(e) => setSoldPrice(e.target.value.replace(/^\$/, ""))}
+                    placeholder="Optional (e.g. 150.00)"
+                  />
+                </div>
+              </label>
+
+              <label style={{ margin: 0 }}>
+                How it was sold
+                <input
+                  list="sold-channels-list"
+                  value={soldChannel}
+                  onChange={(e) => setSoldChannel(e.target.value)}
+                  placeholder="e.g. Ham fest, Marketplace"
+                />
+                <datalist id="sold-channels-list">
+                  {soldChannels.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+              </label>
+            </div>
+          )}
+        </fieldset>
+
+        <label style={{ marginTop: 12 }}>
           Notes
           <textarea rows="3" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
