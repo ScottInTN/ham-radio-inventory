@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Check, Edit2, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 export default function TodoList() {
@@ -11,6 +11,11 @@ export default function TodoList() {
   const [filter, setFilter] = useState("open");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const [editingId, setEditingId] = useState(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   async function loadTodos() {
     const { data, error } = await supabase
@@ -41,6 +46,40 @@ export default function TodoList() {
     setTodos((cur) => [data, ...cur]);
     setTitle("");
     setNotes("");
+  }
+
+  function startEdit(todo) {
+    setEditingId(todo.id);
+    setEditTitle(todo.title || "");
+    setEditNotes(todo.notes || "");
+    setError("");
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setEditTitle("");
+    setEditNotes("");
+  }
+
+  async function saveEdit(e, id) {
+    e.preventDefault();
+    if (!editTitle.trim() || savingEdit) return;
+    setSavingEdit(true);
+    setError("");
+    const { error } = await supabase
+      .from("todos")
+      .update({ title: editTitle.trim(), notes: editNotes.trim() })
+      .eq("id", id);
+    setSavingEdit(false);
+    if (error) return setError(`Could not update: ${error.message}`);
+    setTodos((cur) =>
+      cur.map((t) =>
+        t.id === id
+          ? { ...t, title: editTitle.trim(), notes: editNotes.trim() }
+          : t
+      )
+    );
+    cancelEdit();
   }
 
   async function toggleDone(todo) {
@@ -139,72 +178,121 @@ export default function TodoList() {
             gap: 14,
           }}
         >
-          {visible.map((todo) => (
-            <div
-              key={todo.id}
-              className="panel-card"
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 8,
-                opacity: todo.done ? 0.65 : 1,
-              }}
-            >
-              <strong
+          {visible.map((todo) =>
+            editingId === todo.id ? (
+              <form
+                key={todo.id}
+                onSubmit={(e) => saveEdit(e, todo.id)}
+                className="panel-card"
+                style={{ display: "grid", gap: 8 }}
+              >
+                <input
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  required
+                  autoFocus
+                  placeholder="Idea title"
+                />
+                <textarea
+                  rows="3"
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  placeholder="Notes, parts needed, links..."
+                />
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={cancelEdit}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="primary-button"
+                    disabled={savingEdit}
+                  >
+                    {savingEdit ? "Saving…" : "Save"}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div
+                key={todo.id}
+                className="panel-card"
                 style={{
-                  fontSize: 16,
-                  textDecoration: todo.done ? "line-through" : "none",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 8,
+                  opacity: todo.done ? 0.65 : 1,
                 }}
               >
-                {todo.title}
-              </strong>
-              {todo.notes && (
-                <p
+                <strong
                   style={{
-                    margin: 0,
-                    fontSize: 14,
-                    whiteSpace: "pre-wrap",
-                    color: "var(--muted, #4b5563)",
+                    fontSize: 16,
+                    textDecoration: todo.done ? "line-through" : "none",
                   }}
                 >
-                  {todo.notes}
-                </p>
-              )}
-              <div
-                style={{
-                  marginTop: "auto",
-                  paddingTop: 10,
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                }}
-              >
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => toggleDone(todo)}
+                  {todo.title}
+                </strong>
+                {todo.notes && (
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: 14,
+                      whiteSpace: "pre-wrap",
+                      color: "var(--muted, #4b5563)",
+                    }}
+                  >
+                    {todo.notes}
+                  </p>
+                )}
+                <div
+                  style={{
+                    marginTop: "auto",
+                    paddingTop: 10,
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
                 >
-                  {todo.done ? (
-                    <>
-                      <RotateCcw size={14} /> Reopen
-                    </>
-                  ) : (
-                    <>
-                      <Check size={14} /> Mark done
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className="icon-button danger-text"
-                  aria-label="Delete"
-                  onClick={() => removeTodo(todo)}
-                >
-                  <Trash2 size={15} />
-                </button>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => toggleDone(todo)}
+                  >
+                    {todo.done ? (
+                      <>
+                        <RotateCcw size={14} /> Reopen
+                      </>
+                    ) : (
+                      <>
+                        <Check size={14} /> Mark done
+                      </>
+                    )}
+                  </button>
+                  <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Edit"
+                      onClick={() => startEdit(todo)}
+                    >
+                      <Edit2 size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button danger-text"
+                      aria-label="Delete"
+                      onClick={() => removeTodo(todo)}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          )}
         </div>
       )}
     </div>
