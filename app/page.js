@@ -10,7 +10,7 @@ import Rooms from "./Rooms";
 import TodoList from "./TodoList";
 import { supabase } from "../lib/supabase";
 import {
-  Archive, Boxes, Camera, CheckSquare, ChevronDown, ChevronRight,
+  Archive, BadgeDollarSign, Boxes, Camera, CheckSquare, ChevronDown, ChevronRight,
   Grid2X2, LayoutDashboard, ListTodo, MapPin, Plus, RadioTower, Search,
   Settings, SlidersHorizontal, Wrench, X,
 } from "lucide-react";
@@ -33,17 +33,22 @@ const navigation = [
   { label: "Containers", icon: Boxes },
   { label: "Packing Lists", icon: CheckSquare },
   { label: "To Do", icon: ListTodo },
+  { label: "Sold", icon: BadgeDollarSign },
 ];
 
 const toItem = (row) => ({ ...row, category: row.categories?.name || "Other", notes: row.description });
 const getNeeds = (item) =>
   Array.isArray(item.specifications?._needs) ? item.specifications._needs : [];
+const isSold = (item) => Boolean(item.specifications?._sold?.sold);
 
-const parseValue = (item) => {
-  const raw = String(item.specifications?._value ?? "").replace(/[$,\s]/g, "");
+const parseCurrency = (rawValue) => {
+  const raw = String(rawValue ?? "").replace(/[$,\s]/g, "");
   const num = parseFloat(raw);
   return Number.isFinite(num) ? num : 0;
 };
+
+const parseValue = (item) => parseCurrency(item.specifications?._value);
+const parseSoldPrice = (item) => parseCurrency(item.specifications?._sold?.price);
 
 const formatCurrency = (amount) =>
   amount.toLocaleString("en-US", {
@@ -107,23 +112,30 @@ function Inventory() {
 
   useEffect(() => { loadItems(); }, []);
 
+  const activeItems = useMemo(() => items.filter((item) => !isSold(item)), [items]);
+  const soldItems = useMemo(() => items.filter((item) => isSold(item)), [items]);
+  const totalSoldRevenue = useMemo(
+    () => soldItems.reduce((sum, item) => sum + parseSoldPrice(item), 0),
+    [soldItems]
+  );
+
   const thumbFor = (item) => thumbs[item.item_photos?.find((p) => p.is_primary)?.storage_path];
-  const photoCount = items.reduce((total, item) => total + (item.item_photos?.length || 0), 0);
+  const photoCount = activeItems.reduce((total, item) => total + (item.item_photos?.length || 0), 0);
 
   const allNeeds = useMemo(() => {
     const counts = {};
-    items.forEach((item) => {
+    activeItems.forEach((item) => {
       getNeeds(item).forEach((n) => {
         const key = n.trim();
         if (key) counts[key] = (counts[key] || 0) + 1;
       });
     });
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [items]);
+  }, [activeItems]);
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return items.filter((item) => {
+    return activeItems.filter((item) => {
       const itemNeeds = getNeeds(item);
       if (statusFilter === "working" && item.condition === "Not working") return false;
       if (statusFilter === "broken" && item.condition !== "Not working") return false;
@@ -134,7 +146,7 @@ function Inventory() {
       if (!q) return true;
       const locs = (item.item_locations || []).map(formatLocation).join(" ");
       const specsText = Object.entries(item.specifications || {})
-        .filter(([k]) => k !== "_needs")
+        .filter(([k]) => k !== "_needs" && k !== "_sold")
         .map(([k, v]) => `${k} ${v}`)
         .join(" ");
       return [
@@ -150,7 +162,7 @@ function Inventory() {
         specsText,
       ].some((value) => (value || "").toLowerCase().includes(q));
     });
-  }, [items, search, statusFilter, needFilter]);
+  }, [activeItems, search, statusFilter, needFilter]);
 
   const groupedByNeed = useMemo(() => {
     if (statusFilter !== "needs" || needFilter) return [];
@@ -172,7 +184,7 @@ function Inventory() {
   );
 
   const valueByCategory = (category) =>
-    items
+    activeItems
       .filter((item) => item.category === category)
       .reduce((sum, item) => sum + parseValue(item), 0);
 
@@ -215,14 +227,16 @@ function Inventory() {
     setActiveNav("Containers");
   };
 
-  const totalByCategory = (category) => items.filter((item) => item.category === category).length;
+  const totalByCategory = (category) => activeItems.filter((item) => item.category === category).length;
 
   const renderItemRow = (item) => {
     const firstLoc = item.item_locations?.[0]?.storage_location_id;
     const itemNeeds = getNeeds(item);
-    const isUnlocated = !item.item_locations?.some(
-      (l) => l.storage_location_id || l.container_id
-    );
+    const soldInfo = item.specifications?._sold?.sold ? item.specifications._sold : null;
+    const isUnlocated =
+      !soldInfo &&
+      !item.item_locations?.some((l) => l.storage_location_id || l.container_id);
+
     return (
       <div
         className={`item-row ${isUnlocated ? "unlocated" : ""}`}
@@ -235,23 +249,50 @@ function Inventory() {
           <div className="item-main">
             <strong>
               {item.name}{" "}
-              <span className={`status-pill ${item.condition === "Not working" ? "broken" : "working"}`}>
-                {item.condition === "Not working" ? "Not working" : "Working"}
+              <span
+                className={`status-pill ${
+                  soldInfo
+                    ? "sold"
+                    : item.condition === "Not working"
+                    ? "broken"
+                    : "working"
+                }`}
+              >
+                {soldInfo
+                  ? "Sold"
+                  : item.condition === "Not working"
+                  ? "Not working"
+                  : "Working"}
               </span>
             </strong>
             <span>
-              {item.manufacturer} {item.model}
-              {itemNeeds.length > 0 && ` · Needs: ${itemNeeds.join(", ")}`}
+              {soldInfo ? (
+                [
+                  item.manufacturer,
+                  item.model,
+                  soldInfo.price && `Sold for ${soldInfo.price}`,
+                  soldInfo.channel && `via ${soldInfo.channel}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              ) : (
+                <>
+                  {item.manufacturer} {item.model}
+                  {itemNeeds.length > 0 && ` · Needs: ${itemNeeds.join(", ")}`}
+                </>
+              )}
             </span>
           </div>
           <span className="item-category">{item.category}</span>
-          <span className="item-location">
-            <MapPin size={14} />{" "}
-            {item.item_locations?.map(formatLocation).filter(Boolean).join(", ") ||
-              "Location not assigned"}
-          </span>
+          {!soldInfo && (
+            <span className="item-location">
+              <MapPin size={14} />{" "}
+              {item.item_locations?.map(formatLocation).filter(Boolean).join(", ") ||
+                "Location not assigned"}
+            </span>
+          )}
         </button>
-        {firstLoc && (
+        {!soldInfo && firstLoc && (
           <button type="button" className="locate-button" onClick={() => locate(firstLoc)}>
             <MapPin size={14} /> Locate
           </button>
@@ -284,8 +325,11 @@ function Inventory() {
             >
               <Icon size={18} />
               <span>{label}</span>
-              {label === "Equipment" && <span className="nav-count">{items.length}</span>}
+              {label === "Equipment" && <span className="nav-count">{activeItems.length}</span>}
               {label === "Containers" && <span className="nav-count">{containerCount}</span>}
+              {label === "Sold" && soldItems.length > 0 && (
+                <span className="nav-count">{soldItems.length}</span>
+              )}
             </button>
           ))}
         </nav>
@@ -344,6 +388,8 @@ function Inventory() {
                   ? "Build reusable checklists, highlight priority gear, and locate items to pack."
                   : activeNav === "To Do"
                   ? "Keep a running list of projects and ideas you want to work on."
+                  : activeNav === "Sold"
+                  ? "Keep a history of equipment you've sold, what it went for, and how it sold."
                   : activeNav === "Settings"
                   ? "Account and workspace overview."
                   : "Browse, search, filter by parts needed, and locate items."}
@@ -359,7 +405,7 @@ function Inventory() {
           {activeNav === "Storage Explorer" ? (
             <Rooms
               key={focus || "all"}
-              items={items}
+              items={activeItems}
               focus={focus}
               onOpenItem={setViewing}
               onOpenContainer={openContainer}
@@ -369,25 +415,49 @@ function Inventory() {
             <Containers
               key={openContainerId || "list"}
               initialContainerId={openContainerId}
-              items={items}
+              items={activeItems}
               onOpenItem={setViewing}
               onLocate={locate}
               onChange={loadItems}
             />
           ) : activeNav === "Packing Lists" ? (
             <PackingLists
-              items={items}
+              items={activeItems}
               onOpenItem={setViewing}
               onLocate={locate}
             />
           ) : activeNav === "To Do" ? (
             <TodoList />
+          ) : activeNav === "Sold" ? (
+            <>
+              <div className="section-heading recent-heading" style={{ marginTop: 0 }}>
+                <div>
+                  <h2>Sold equipment</h2>
+                  <p>
+                    {soldItems.length} {soldItems.length === 1 ? "item" : "items"} sold
+                    {totalSoldRevenue > 0 && ` · Total sold: ${formatCurrency(totalSoldRevenue)}`}
+                  </p>
+                </div>
+              </div>
+
+              {soldItems.length === 0 ? (
+                <div className="empty-state">
+                  <div className="empty-illustration"><BadgeDollarSign size={31} /></div>
+                  <h3>No sold items yet</h3>
+                  <p>Edit any item and check &ldquo;Mark as sold&rdquo; to move it here with the sale price and how it was sold.</p>
+                </div>
+              ) : (
+                <div className="item-list">
+                  {soldItems.map(renderItemRow)}
+                </div>
+              )}
+            </>
           ) : activeNav === "Settings" ? (
             <div className="panel-card">
               <h2>Workspace details</h2>
               <p className="subheading">Connected to Supabase Auth, Postgres, and private photo storage.</p>
               <div className="stats-grid" style={{ marginTop: 18 }}>
-                <div className="stat-card"><div className="stat-icon blue-bg"><RadioTower size={20} /></div><div><span>Items</span><strong>{items.length}</strong></div></div>
+                <div className="stat-card"><div className="stat-icon blue-bg"><RadioTower size={20} /></div><div><span>Items</span><strong>{activeItems.length}</strong></div></div>
                 <div className="stat-card"><div className="stat-icon green-bg"><MapPin size={20} /></div><div><span>Rooms</span><strong>{roomCount}</strong></div></div>
                 <div className="stat-card"><div className="stat-icon orange-bg"><Camera size={20} /></div><div><span>Photos</span><strong>{photoCount}</strong></div></div>
                 <div className="stat-card"><div className="stat-icon violet-bg"><Boxes size={20} /></div><div><span>Containers</span><strong>{containerCount}</strong></div></div>
@@ -461,10 +531,10 @@ function Inventory() {
               {activeNav === "Dashboard" && (
                 <>
                   <div className="stats-grid">
-                    <div className="stat-card"><div className="stat-icon blue-bg"><RadioTower size={20} /></div><div><span>Total equipment</span><strong>{items.length}</strong><small>Items cataloged</small></div></div>
+                    <div className="stat-card"><div className="stat-icon blue-bg"><RadioTower size={20} /></div><div><span>Total equipment</span><strong>{activeItems.length}</strong><small>Items cataloged</small></div></div>
                     <div className="stat-card"><div className="stat-icon green-bg"><MapPin size={20} /></div><div><span>Storage spaces</span><strong>{roomCount}</strong><small>Rooms and areas</small></div></div>
                     <div className="stat-card"><div className="stat-icon orange-bg"><Camera size={20} /></div><div><span>Photos</span><strong>{photoCount}</strong><small>Equipment and storage</small></div></div>
-                    <div className="stat-card"><div className="stat-icon violet-bg"><Archive size={20} /></div><div><span>Unlocated items</span><strong>{items.filter((i) => !i.item_locations?.some((l) => l.storage_location_id || l.container_id)).length}</strong><small>Need a storage location</small></div></div>
+                    <div className="stat-card"><div className="stat-icon violet-bg"><Archive size={20} /></div><div><span>Unlocated items</span><strong>{activeItems.filter((i) => !i.item_locations?.some((l) => l.storage_location_id || l.container_id)).length}</strong><small>Need a storage location</small></div></div>
                   </div>
 
                   <div className="section-heading">
