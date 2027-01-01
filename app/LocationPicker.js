@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { BUCKET, check } from "../lib/photos";
+import { check, getSignedUrls } from "../lib/photos";
 
 export default function LocationPicker({ selectedIds = [], onToggle }) {
   const [rooms, setRooms] = useState(null);
@@ -20,10 +20,7 @@ export default function LocationPicker({ selectedIds = [], onToggle }) {
             .order("created_at")
         );
         const paths = data.flatMap((r) => (r.location_photos || []).map((p) => p.storage_path));
-        const links = paths.length
-          ? check(await supabase.storage.from(BUCKET).createSignedUrls(paths, 3600))
-          : [];
-        const urls = Object.fromEntries(links.map((l, i) => [paths[i], l.signedUrl]));
+        const urls = await getSignedUrls(paths);
 
         data.forEach((r) => {
           r.location_photos = (r.location_photos || []).sort((a, b) => a.created_at.localeCompare(b.created_at));
