@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AuthGate from "./AuthGate";
 import Containers from "./Containers";
 import ItemEditor from "./ItemEditor";
@@ -9,6 +9,7 @@ import PackingLists from "./PackingLists";
 import Rooms from "./Rooms";
 import TodoList from "./TodoList";
 import { supabase } from "../lib/supabase";
+import { getSignedUrls } from "../lib/photos";
 import {
   Archive, BadgeDollarSign, Boxes, Camera, CheckSquare, ChevronDown, ChevronRight,
   Grid2X2, LayoutDashboard, ListTodo, MapPin, Plus, RadioTower, Search,
@@ -93,7 +94,6 @@ function Inventory() {
   const [viewing, setViewing] = useState(null);
   const [editing, setEditing] = useState(null);
   const [thumbs, setThumbs] = useState({});
-  const thumbsRef = useRef({});
   const [focus, setFocus] = useState(null);
   const [openContainerId, setOpenContainerId] = useState(null);
   const [roomCount, setRoomCount] = useState(0);
@@ -107,24 +107,13 @@ function Inventory() {
     supabase.from("containers").select("id", { count: "exact", head: true }).then(({ count }) => setContainerCount(count || 0));
 
     const paths = data.flatMap((row) => row.item_photos.filter((p) => p.is_primary).map((p) => p.storage_path));
-    if (!paths.length) {
-      thumbsRef.current = {};
-      return setThumbs({});
-    }
+    if (!paths.length) return setThumbs({});
 
-    // Only request signed URLs for primary photos not already cached in memory
-    const missingPaths = paths.filter((p) => !thumbsRef.current[p]);
-    if (!missingPaths.length) return;
-
-    const links = await supabase.storage
-      .from("inventory-photos")
-      .createSignedUrls(missingPaths, 86400); // 24 hours
-    if (links.data) {
-      const additions = Object.fromEntries(
-        links.data.map((link, i) => [missingPaths[i], link.signedUrl])
-      );
-      thumbsRef.current = { ...thumbsRef.current, ...additions };
-      setThumbs({ ...thumbsRef.current });
+    try {
+      const urls = await getSignedUrls(paths);
+      setThumbs(urls);
+    } catch (e) {
+      console.error("Could not load thumbnails:", e);
     }
   }
 
