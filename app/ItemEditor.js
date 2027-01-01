@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { MapPin, Plus, Star, Trash2, X } from "lucide-react";
 import LocationPicker from "./LocationPicker";
 import { supabase } from "../lib/supabase";
-import { BUCKET, check, uploadPhoto } from "../lib/photos";
+import { BUCKET, check, getSignedUrls, uploadPhoto } from "../lib/photos";
 
 export default function ItemEditor({ item, allItems = [], categories, onClose, onSaved, onShow }) {
   const [name, setName] = useState(item.name || "");
@@ -89,14 +89,8 @@ export default function ItemEditor({ item, allItems = [], categories, onClose, o
           .order("sort_order", { ascending: true })
           .order("created_at", { ascending: true })
       );
-      const links = rows.length
-        ? check(
-            await supabase.storage
-              .from(BUCKET)
-              .createSignedUrls(rows.map((r) => r.storage_path), 3600)
-          )
-        : [];
-      setPhotos(rows.map((r, i) => ({ ...r, url: links[i]?.signedUrl })));
+      const urls = await getSignedUrls(rows.map((r) => r.storage_path));
+      setPhotos(rows.map((r) => ({ ...r, url: urls[r.storage_path] })));
     } catch (e) {
       setStatus(`Could not load photos: ${e.message}`);
     }
