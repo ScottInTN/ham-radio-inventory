@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Edit2, MapPin, X } from "lucide-react";
 import { supabase } from "../lib/supabase";
-import { BUCKET, check } from "../lib/photos";
+import { check, getSignedUrls } from "../lib/photos";
 
 export default function ItemViewer({ item, onClose, onEdit, onShow }) {
   const [photos, setPhotos] = useState([]);
@@ -31,15 +31,8 @@ export default function ItemViewer({ item, onClose, onEdit, onShow }) {
             .order("created_at", { ascending: true })
         );
         if (!rows.length) return setPhotos([]);
-        const links = check(
-          await supabase.storage
-            .from(BUCKET)
-            .createSignedUrls(
-              rows.map((r) => r.storage_path),
-              3600
-            )
-        );
-        setPhotos(rows.map((r, i) => ({ ...r, url: links[i]?.signedUrl })));
+        const urls = await getSignedUrls(rows.map((r) => r.storage_path));
+        setPhotos(rows.map((r) => ({ ...r, url: urls[r.storage_path] })));
       } catch (e) {
         console.error("Could not load photos:", e);
       }
