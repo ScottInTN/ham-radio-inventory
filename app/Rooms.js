@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Boxes, ChevronLeft, ChevronRight, Grid2X2, Plus, Trash2 } from "lucide-react";
 import { supabase } from "../lib/supabase";
-import { BUCKET, check, uploadPhoto } from "../lib/photos";
+import { BUCKET, check, getSignedUrls, uploadPhoto } from "../lib/photos";
 
 export default function Rooms({ items, focus, onOpenItem, onOpenContainer, onChange }) {
   const [rooms, setRooms] = useState(null);
@@ -25,10 +25,7 @@ export default function Rooms({ items, focus, onOpenItem, onOpenContainer, onCha
     );
 
     const paths = data.flatMap((r) => (r.location_photos || []).map((p) => p.storage_path));
-    const links = paths.length
-      ? check(await supabase.storage.from(BUCKET).createSignedUrls(paths, 3600))
-      : [];
-    const urls = Object.fromEntries(links.map((link, i) => [paths[i], link.signedUrl]));
+    const urls = await getSignedUrls(paths);
 
     data.forEach((r) => {
       r.location_photos = (r.location_photos || []).sort((a, b) => a.created_at.localeCompare(b.created_at));
