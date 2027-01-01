@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, MapPin, Plus, Trash2 } from "lucide-react";
 import { supabase } from "../lib/supabase";
-import { BUCKET, check, uploadPhoto } from "../lib/photos";
+import { BUCKET, check, getSignedUrls, uploadPhoto } from "../lib/photos";
 
 export default function Containers({ items, initialContainerId, onOpenItem, onLocate, onChange }) {
   const [containers, setContainers] = useState(null);
@@ -30,10 +30,7 @@ export default function Containers({ items, initialContainerId, onOpenItem, onLo
     setLocations(check(lData));
 
     const paths = rows.flatMap((c) => (c.location_photos || []).map((p) => p.storage_path));
-    const links = paths.length
-      ? check(await supabase.storage.from(BUCKET).createSignedUrls(paths, 3600))
-      : [];
-    const urls = Object.fromEntries(links.map((link, i) => [paths[i], link.signedUrl]));
+    const urls = await getSignedUrls(paths);
 
     rows.forEach((c) => {
       c.location_photos = (c.location_photos || []).sort((a, b) => a.created_at.localeCompare(b.created_at));
